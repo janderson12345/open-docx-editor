@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fontMetrics, eastMetrics } from '../src/fonts/wordmetrics.js';
-import { lineFactor } from '../src/ooxml/props.js';
+import { lineFactor, fontCss } from '../src/ooxml/props.js';
 import { ASCENT, wordAscent } from '../src/editor/baseline.js';
 
 test('Word\'s line and ascent come from the fonts\' own numbers, as measured in Word\'s prints', () => {
@@ -27,4 +27,22 @@ test('Word\'s line and ascent come from the fonts\' own numbers, as measured in 
   assert.equal(ASCENT.calibri, 0.9707);
   assert.equal(wordAscent('calibri'), 0.9521);
   assert.equal(wordAscent('corbel'), undefined);
+});
+
+test('Segoe UI\'s other weights, and fonts the browser finds only by their full name, have Word\'s numbers', () => {
+  // Every Segoe UI weight has Segoe UI's line and ascent (one set of vertical metrics in all its files); Semilight and
+  // Black had been sized as Cambria, Word's fallback for a name the editor didn't know, and printed 0.7px low.
+  for (const w of ['Light', 'Semilight', 'Semibold', 'Black']) {
+    assert.equal(lineFactor(`Segoe UI ${w}`), lineFactor('Segoe UI'), w);
+    assert.equal(ASCENT[`segoe ui ${w.toLowerCase()}`], ASCENT['segoe ui'], w);
+  }
+  // Arial Rounded MT Bold and Franklin Gothic Medium Cond: their own lines, not Cambria's.
+  assert.equal(lineFactor('Arial Rounded MT Bold'), fontMetrics('arial rounded mt bold').line);
+  assert.notEqual(lineFactor('Arial Rounded MT Bold'), lineFactor('Cambria'));
+  assert.equal(lineFactor('Franklin Gothic Medium Cond'), fontMetrics('franklin gothic medium cond').line);
+});
+
+test('text in a symbol-charset font breaks between any two characters, as Word breaks it', () => {
+  for (const f of ['Wingdings', 'Wingdings 2', 'Wingdings 3', 'Webdings', 'Symbol']) assert.match(fontCss(f), /word-break:break-all/, f);
+  for (const f of ['Segoe UI Symbol', 'Calibri', 'Symbolic Sans']) assert.doesNotMatch(fontCss(f), /word-break/, f);
 });

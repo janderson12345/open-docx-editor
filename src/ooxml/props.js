@@ -634,7 +634,28 @@ function baseStack(name) {
   if (last && /["']/.test(name)) return fontStack(last);
   if (last && !sameFont(last, name)) return [quoted(name), ...fontStack(last).split(', ')].join(', ');
   const generic = /mono|courier|consol/i.test(name) ? 'monospace' : /times|cambria|georgia|garamond|serif/i.test(name) && !/sans/i.test(name) ? 'serif' : 'sans-serif';
-  return [quoted(name), SUBST[name] && quoted(SUBST[name]), generic].filter(Boolean).join(', ');
+  return [quoted(name), ...localAlias(name), SUBST[name] && quoted(SUBST[name]), generic].filter(Boolean).join(', ');
+}
+
+// A font the editor has Word's numbers for (LINE) that the browser doesn't find by its family name, only by its full
+// name: Windows lists "Segoe UI Semilight", "Arial Rounded MT Bold" and "Franklin Gothic Medium Cond" as families of
+// their own, as Word does, but Edge files them under "Segoe UI" at weight 350 and so on, and draws the next font in the
+// stack. That font alone, as a family of its own ("odx-local Segoe UI Semilight": the installed face by its full name,
+// and its italic where there is one), or nothing where the browser has the family or there's no DOM.
+const localRules = new Set();
+function localAlias(name) {
+  const key = String(name || '').toLowerCase();
+  if (!LINE[key] || typeof document === 'undefined' || !document.head || drawsOwn(key)) return [];
+  const full = String(name).replace(/["\\\r\n\f{}<>;()]/g, '');
+  const family = `odx-local ${full}`;
+  if (!localRules.has(family)) {
+    localRules.add(family);
+    let style = document.querySelector('style[data-odx-faces]');
+    if (!style) { style = document.createElement('style'); style.dataset.odxFaces = ''; document.head.appendChild(style); }
+    style.appendChild(document.createTextNode(`@font-face { font-family: "${family}"; src: local("${full}"); font-style: normal; }\n`
+      + `@font-face { font-family: "${family}"; src: local("${full} Italic"); font-style: italic; }\n`));
+  }
+  return [`"${family}"`];
 }
 
 // Word's "single" line height differs per font: the fonts whose line comes from their own numbers (fontMetrics,
@@ -650,6 +671,7 @@ const LINE = Object.assign(Object.create(null), Object.fromEntries([
   'verdana', 'tahoma', 'georgia', 'aptos', 'aptos display', 'century schoolbook', 'century', 'aptos narrow', 'open sans',
   'noto sans', 'noto serif', 'ubuntu', 'arial unicode ms', 'roboto', 'lato', 'candara', 'corbel', 'constantia',
   'arial narrow', 'trebuchet ms', 'comic sans ms', 'impact', 'arial black', 'garamond', 'ms gothic',
+  'segoe ui semilight', 'segoe ui black', 'arial rounded mt bold', 'franklin gothic medium cond',
 ].map((f) => [f, fontMetrics(f).line])));
 const measured = new Map();
 /** ascent + descent per em of a font the table doesn't know, measured in the browser if it is installed. */
@@ -703,7 +725,13 @@ export const lineFactor = (name) => {
     || (fallbackOf(name) && !sameFont(fallbackOf(name), name) ? lineFactor(fallbackOf(name)) : 0) || 1.17;
 };
 /** CSS for a font: the family stack plus the custom property paragraph line heights scale. */
-export const fontCss = (name) => `font-family:${fontStack(name)};--odx-lh:${lineFactor(name)}${faceCss(name)}`;
+export const fontCss = (name) => `font-family:${fontStack(name)};--odx-lh:${lineFactor(name)}${faceCss(name)}${SYMBOL_CHARSET.test(name || '') ? ';word-break:break-all' : ''}`;
+// The symbol-charset fonts, whose text Word breaks between any two characters, words or not: its prints of new documents
+// in each of them, "staffin" at the end of a line and "g," at the start of the next, where the browser had taken the
+// whole word down (a line in six, a page in 50). (break-all, not line-break:anywhere: that breaks before punctuation
+// too, as Word does, but with spaces still hanging at line ends it fit more on a line than Word, and Webdings' document
+// came out two pages short where this leaves one. Where Word puts a space that doesn't fit isn't settled; see TODO.md.)
+const SYMBOL_CHARSET = /^(symbol|wingdings|wingdings 2|wingdings 3|webdings|marlett|mt extra|bookshelf symbol 7|ms outlook)$/i;
 /**
  * A face named as a font ("Arial Bold", "Times New Roman Bold Italic") is drawn in that face, bold or italic not asked
  * for besides (Word's PDFs of such documents embed Arial-BoldMT alone): the weight and slant to add, or ''.

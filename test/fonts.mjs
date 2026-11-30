@@ -43,6 +43,17 @@ const miss = report.after.find((f) => f.font === 'Nonesuch Sans Test');
 // where Cambria isn't installed, as on Linux, the next in the stack is drawn: Caladea, the bundled font with its widths.)
 check(!!miss && ['Cambria', 'Caladea'].includes(miss.substitute) && !miss.standIn, `a font nothing has is reported (${JSON.stringify(report.after)})`);
 
+// Text in a symbol font breaks between any two characters, as Word breaks it (installed or not: it's the run's style).
+const dings = await page.evaluate(async () => {
+  const v = window.odx.view;
+  const { state } = v;
+  v.dispatch(state.tr.addMark(1, state.doc.content.size - 1, state.schema.marks.font.create({ val: 'Wingdings' })));
+  await new Promise((r) => setTimeout(r, 300));
+  const t = document.querySelector('.odx-content p .odx-t');
+  return t ? getComputedStyle(t).wordBreak : null;
+});
+check(dings === 'break-all', `a Wingdings run breaks anywhere (${dings})`);
+
 // The bundled stand-ins load from fonts.css: Carlito (Calibri's widths) is available whether or not it's installed.
 const carlito = await page.evaluate(async () => {
   await document.fonts.load('16px "Carlito"', 'Calibri');

@@ -14,6 +14,9 @@ export const ASCENT = Object.fromEntries([
   'cambria', 'caladea', 'verdana', 'dejavu sans', 'tahoma', 'segoe ui', 'georgia', 'courier new', 'liberation mono',
   'trebuchet ms', 'century schoolbook', 'century', 'aptos', 'aptos narrow', 'aptos display', 'consolas', 'ubuntu',
   'ubuntu mono', 'arial narrow', 'garamond', 'microsoft sans serif',
+  // (Segoe UI's other weights, its metrics each: without them their lines printed 0.7px low throughout, Word's prints
+  // of new documents in each weight.)
+  'segoe ui light', 'segoe ui semilight', 'segoe ui semibold', 'segoe ui black',
 ].map((f) => [f, fontMetrics(f).ascent]));
 // What remains, per font, in px whatever the size: the average error of printed lines against Word's own PDFs, by font
 // and size (tools/word-compare). Times New Roman sits 0.33-0.36px high at every size from 8 to 14pt, so it's a
@@ -56,7 +59,11 @@ export function raiseOf(span, el) {
   return r;
 }
 /** A font's print offset (OFFSET), with its exceptions: Trebuchet's small text, Segoe UI's outside lists. */
-const offsetFor = (family, fs, el) => ((family === 'trebuchet ms' && fs < 12) || (family === 'segoe ui' && !el.classList.contains('odx-li')) ? 0 : OFFSET[family] || 0);
+const offsetFor = (family, fs, el) => {
+  // (Segoe UI's other weights as Segoe UI.)
+  const f = /^segoe ui (light|semilight|semibold|black)$/.test(family) ? 'segoe ui' : family;
+  return (f === 'trebuchet ms' && fs < 12) || (f === 'segoe ui' && !el.classList.contains('odx-li')) ? 0 : OFFSET[f] || 0;
+};
 
 /**
  * The print shift (px) of a paragraph whose text spans have Word's boxes (mixlines.js, data-odx-mix): its baseline is

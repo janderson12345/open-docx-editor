@@ -21,6 +21,8 @@ const FAMILIES = [
   'consolas', 'segoe ui', 'segoe ui light', 'segoe ui semibold', 'verdana', 'tahoma', 'georgia', 'trebuchet ms',
   'century schoolbook', 'century gothic', 'aptos', 'aptos display', 'aptos narrow', 'candara', 'corbel', 'constantia',
   'comic sans ms', 'impact', 'garamond', 'microsoft sans serif', 'ubuntu mono', 'ms gothic', 'ms pgothic', 'ms ui gothic',
+  // (Families the browser finds only by their full name, drawn through a local() alias: props.js localAlias.)
+  'segoe ui semilight', 'segoe ui black', 'arial rounded mt bold', 'franklin gothic medium cond',
 ];
 // Fonts no folder here holds, as the editor had them: Word's line per em ("line") and the baseline under the line's
 // top per em ("ascent"), with where each came from. (From each font's own tables, read where it was found.)
