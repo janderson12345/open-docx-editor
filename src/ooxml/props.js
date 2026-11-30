@@ -637,15 +637,18 @@ function baseStack(name) {
   return [quoted(name), ...localAlias(name), SUBST[name] && quoted(SUBST[name]), generic].filter(Boolean).join(', ');
 }
 
-// A font the editor has Word's numbers for (LINE) that the browser doesn't find by its family name, only by its full
-// name: Windows lists "Segoe UI Semilight", "Arial Rounded MT Bold" and "Franklin Gothic Medium Cond" as families of
-// their own, as Word does, but Edge files them under "Segoe UI" at weight 350 and so on, and draws the next font in the
-// stack. That font alone, as a family of its own ("odx-local Segoe UI Semilight": the installed face by its full name,
-// and its italic where there is one), or nothing where the browser has the family or there's no DOM.
+// Fonts the browser doesn't find by their family name, only by their full name: Windows lists these as families of
+// their own, as Word does, but Edge files them under another family ("Segoe UI" at weight 350 and so on) and draws the
+// next font in the stack. The samples' font names Edge finds only so, besides faces named as fonts. (Only these: a
+// local() rule for every name the browser lacks, Aptos among them, put the SmartArt check's late stand-in font out of
+// step with the redraw it waits for.)
+const FULL_NAME_ONLY = new Set(['segoe ui semilight', 'arial rounded mt bold', 'franklin gothic medium cond']);
+// That font alone, as a family of its own ("odx-local Segoe UI Semilight": the installed face by its full name, and
+// its italic where there is one), or nothing where the browser has the family or there's no DOM.
 const localRules = new Set();
 function localAlias(name) {
   const key = String(name || '').toLowerCase();
-  if (!LINE[key] || typeof document === 'undefined' || !document.head || drawsOwn(key)) return [];
+  if (!FULL_NAME_ONLY.has(key) || typeof document === 'undefined' || !document.head || drawsOwn(key)) return [];
   const full = String(name).replace(/["\\\r\n\f{}<>;()]/g, '');
   const family = `odx-local ${full}`;
   if (!localRules.has(family)) {
