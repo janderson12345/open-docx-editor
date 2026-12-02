@@ -530,7 +530,17 @@ export function fontStack(name) {
   const stack = host && host !== name ? [quoted(name), quoted(host), ...baseStack(name).split(', ').slice(1)].join(', ') : baseStack(name);
   const key = omfFamily && OMF_KEY.get(String(name || '').toLowerCase());
   const omf = key && omfFamily(key);
-  if (!omf) return stack;
+  if (!omf) {
+    // A font whose stand-in has an open-metric-fonts one (Arial Unicode MS, drawn in Segoe UI Symbol): that one after the
+    // stand-in, for a computer that lacks both.
+    const sub = omfFamily && SUBST[name] && OMF_KEY.get(SUBST[name].toLowerCase());
+    const via = sub && omfFamily(sub);
+    if (!via || stack.includes(quoted(via))) return stack;
+    const parts = stack.split(', ');
+    const at = parts.indexOf(quoted(SUBST[name]));
+    parts.splice(at > 0 ? at + 1 : parts.length - 1, 0, quoted(via));
+    return parts.join(', ');
+  }
   // (Before the generic family at the end; ahead of a stand-in that is only a guess at the font's widths.)
   const parts = stack.split(', ');
   const guess = parts.indexOf(quoted(SUBST[key]));

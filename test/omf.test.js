@@ -50,6 +50,8 @@ test('a font missing from the computer: the open stand-in after the font and the
   for (const n of ['Segoe UI', 'Segoe UI Semilight', 'Segoe UI Symbol', 'Arial Black', 'Symbol', 'Wingdings', 'Wingdings 2', 'Wingdings 3', 'Webdings']) {
     assert.ok(fontStack(n).includes(`"odx-omf ${n}"`), `${n}: ${fontStack(n)}`);
   }
+  // A font whose stand-in has one of its own: Arial Unicode MS, drawn in Segoe UI Symbol, then Segoe UI Symbol's.
+  assert.match(fontStack('Arial Unicode MS'), /^"Arial Unicode MS", "Segoe UI Symbol", "odx-omf Segoe UI Symbol"/);
   // A font named in another case, and one it doesn't cover.
   assert.match(fontStack('GRANDVIEW'), /"odx-omf Grandview"/);
   assert.equal(fontStack('Comic Sans MS'), '"Comic Sans MS", sans-serif');

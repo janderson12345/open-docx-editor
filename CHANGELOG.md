@@ -7,6 +7,9 @@
   Arial Black, Symbol, Wingdings, Wingdings 2, Wingdings 3 and Webdings (165 families in all). Calibri Light and
   Consolas are drawn in these ahead of the editor's own approximations (Carlito, and Liberation Mono shrunk to
   Consolas's advance), as Aptos Narrow already was. Hosts serving their own copy (`fonts.omf`) should update it to 1.2.0.
+- **A stand-in's own open font**: a missing font drawn in a stand-in that open-metric-fonts covers gets that open font
+  too where the stand-in is missing as well (Arial Unicode MS as Segoe UI Symbol, Century Schoolbook as Century, DejaVu
+  Sans as Verdana).
 - **Fonts Edge finds only by full name**: Segoe UI Semilight, Arial Rounded MT Bold and Franklin Gothic Medium Cond
   are found where installed, rather than drawn in the fallback; Segoe UI's Light, Semilight, Semibold and Black weights
   get its line height and baseline.
