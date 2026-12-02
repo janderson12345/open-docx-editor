@@ -106,12 +106,20 @@ const cache = new Map();
 let cacheEpoch = -1;
 let probe = null;
 
+// The line height the browser gives the run's text: its own where a tall font's run sets a taller one than the
+// paragraph's (--odx-lhv from the font mark: schema.js), else the paragraph's. (Measured at the paragraph's, a Segoe UI
+// Symbol box opening an Arial line in a Calibri paragraph, 16.3px against 15px, printed 1.5px low: samples 0133 and
+// 0237's checkbox lists, 139 samples.)
+const runLine = (pcs, rcs) => {
+  const p = lineHeightOf(pcs), r = lineHeightOf(rcs);
+  return p.endsWith('px') && r.endsWith('px') && parseFloat(r) > parseFloat(p) ? r : p;
+};
 /** The browser's baseline offset (px) from a line's top, for a paragraph style and its first run's font. */
 function browserOffset(pcs, rcs, host) {
   // (Until fonts load, as the shifts made from it. Kept longer, one measured in the fallback while a web font was on its
   // way stayed for good: its line printed 1px off, by which of the two came first.)
   if (cacheEpoch !== fontLoads) { cache.clear(); cacheEpoch = fontLoads; }
-  const key = [pcs.fontSize, pcs.fontFamily, lineHeightOf(pcs), rcs.font].join('|');
+  const key = [pcs.fontSize, pcs.fontFamily, runLine(pcs, rcs), rcs.font].join('|');
   if (cache.has(key)) return cache.get(key);
   if (!probe) {
     probe = document.createElement('div');
@@ -122,7 +130,7 @@ function browserOffset(pcs, rcs, host) {
   probe.style.lineHeight = '0'; // (only the run's line counts, as a paragraph's: textspans.js)
   probe.innerHTML = '<span>X<i style="display:inline-block;width:0;height:0"></i></span>';
   probe.firstChild.style.font = rcs.font;
-  probe.firstChild.style.lineHeight = lineHeightOf(pcs);
+  probe.firstChild.style.lineHeight = runLine(pcs, rcs);
   const v = probe.querySelector('i').getBoundingClientRect().top - probe.getBoundingClientRect().top;
   probe.remove();
   cache.set(key, v);
