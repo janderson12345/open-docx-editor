@@ -84,10 +84,12 @@ export function ribbonKit(container, getView) {
   /** A command from a function of the view (only run when there is one). */
   const withView = (fn) => (state, dispatch, view) => (view ? fn(view) : true);
 
-  /** A ribbon button: `icon` is a short glyph, `label` shows under it when `big`. */
+  /** A ribbon button: `icon` is a short glyph, `label` shows under it when `big`. (The glyph is hidden from screen
+   * readers, as the context menu's are: the name says what it does, and a glyph like "A⁺" or "ab" read as text isn't in
+   * that name, which WCAG 2.5.3, label in name, flags; axe-core 4.14's label-content-name-mismatch.) */
   const btn = (icon, title, command, { label = null, big = false, disabled = false, cls = '' } = {}) =>
     el('button', { type: 'button', title, 'aria-label': label && !title.toLowerCase().includes(String(label).toLowerCase()) ? `${label}: ${title}` : title, class: `${big ? 'odx-big' : ''} ${cls}`.trim() || null, disabled, onmousedown: disabled ? null : run(command) },
-      el('span', { class: 'odx-ico' }, icon), label && el('span', { class: 'odx-lbl' }, label));
+      el('span', { class: 'odx-ico', 'aria-hidden': 'true' }, icon), label && el('span', { class: 'odx-lbl' }, label));
   const grp = (label, ...kids) => el('div', { class: 'odx-group', 'data-feature': slug(label) }, el('div', { class: 'odx-row' }, ...kids), label && el('div', { class: 'odx-glabel' }, label));
   const col = (...kids) => el('div', { class: 'odx-col' }, ...kids);
   const line = (...kids) => el('div', { class: 'odx-line' }, ...kids);
@@ -128,7 +130,7 @@ export function ribbonKit(container, getView) {
   /** A button with a ▾ that opens `items()` (an array of elements). */
   const menu = (icon, title, items, opts = {}) => {
     const b = el('button', { type: 'button', title, 'aria-label': title, 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: `odx-menu ${opts.big ? 'odx-big' : ''}`, onmousedown: (e) => { e.preventDefault(); openMenu(b, items); } },
-      el('span', { class: 'odx-ico' }, icon), opts.label && el('span', { class: 'odx-lbl' }, opts.label), el('span', { class: 'odx-caret' }, '▾'));
+      el('span', { class: 'odx-ico', 'aria-hidden': 'true' }, icon), opts.label && el('span', { class: 'odx-lbl' }, opts.label), el('span', { class: 'odx-caret', 'aria-hidden': 'true' }, '▾'));
     return b;
   };
   /** A select whose choice goes to `onPick(value, view)`, then back to the document. */
