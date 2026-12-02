@@ -477,7 +477,17 @@ await page.fill('.odx-findbar input[aria-label="Find"]', 'apple');
 const visits = [];
 const findSaid = []; // (what the find bar says at each, for screen readers: which match, and where)
 for (let i = 0; i < 9; i++) {
+  const before = await page.textContent('.odx-findinfo');
   await page.press('.odx-findbar input[aria-label="Find"]', 'Enter');
+  // (Until the bar has moved on, and a comment's box has the match selected: a fixed 250ms read the comment's box
+  // before its selection, once, on a loaded Linux run.)
+  await page.waitForFunction((prev) => {
+    const t = document.querySelector('.odx-findinfo')?.textContent || '';
+    if (t === prev) return false;
+    if (!/in a comment/.test(t)) return true;
+    const ta = document.querySelector('.odx-markup textarea[data-odx-box^="e"]');
+    return !!ta && ta.selectionEnd > ta.selectionStart;
+  }, before, { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(250);
   findSaid.push(await page.textContent('.odx-findinfo'));
   findSaid[findSaid.length - 1] += await page.evaluate(() => (document.activeElement?.getAttribute('aria-label') === 'Find' ? '' : ' (focus left the find box)'));
