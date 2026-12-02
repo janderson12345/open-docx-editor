@@ -10,6 +10,10 @@
 - **Fonts Edge finds only by full name**: Segoe UI Semilight, Arial Rounded MT Bold and Franklin Gothic Medium Cond
   are found where installed, rather than drawn in the fallback; Segoe UI's Light, Semilight, Semibold and Black weights
   get its line height and baseline.
+- **Ribbon buttons' names match what they show** (WCAG 2.5.3, label in name): icon glyphs such as A⁺, ab and Ω are
+  drawn by CSS rather than as text in the button, so screen readers and speech input use the button's name alone.
+- **Dependencies**: development tools updated for two advisories (cross-spawn, ws; neither in the published package),
+  and the rest to the latest within their ranges, among them prosemirror-view 1.44 and Playwright 1.65.
 - **Symbol fonts break lines anywhere**: text in Symbol, Wingdings, Webdings and the like breaks between any two
   characters, as Word breaks it.
 
