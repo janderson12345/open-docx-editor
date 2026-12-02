@@ -160,6 +160,13 @@
 @font-face { font-family: 'odx-open-sans'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'); font-weight: 700; size-adjust: 105.4%; ascent-override: 101.42%; descent-override: 27.8%; line-gap-override: 0%; }
 @font-face { font-family: 'odx-aptos-display'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'); font-weight: 700; size-adjust: 92%; }
 
+/* Segoe UI Symbol for the characters its own map has, and no others: Word draws the rest in Calibri, or Arial (props.js
+   CHAR_FALLBACK), where the browser made letters it lacks from its own parts, c and a combining accent for ć, wider
+   than Calibri's (Word's prints of Segoe UI Symbol text: its Polish line broke a word early). Its combining accents
+   are left out for that: the browser builds a letter from any two characters in the range. Where it isn't installed
+   this face doesn't load and the next font in the stack draws the text. (The ranges: its cmap, Windows 11.) */
+@font-face { font-family: 'Segoe UI Symbol'; src: local('Segoe UI Symbol'), local('SegoeUISymbol'); unicode-range: U+C-D, U+20-7E, U+A0-FF, U+131, U+152-153, U+160-161, U+178, U+17D-17E, U+192, U+2C6-2C7, U+2DA, U+2DC, U+370-377, U+37A-37F, U+384-38A, U+38C, U+38E-3A1, U+3A3-3FF, U+2000-2064, U+2066-2071, U+2074-208E, U+2090-209C, U+20AC, U+20D0-20F0, U+2100-214F, U+2190-2426, U+2440-244A, U+2460-2B73, U+2B76-2B95, U+2B97-2BFF, U+2C80-2CF3, U+2CF9-2CFF, U+2E00-2E5D, U+3020, U+3030, U+303D, U+3244-324F, U+3297, U+3299, U+3371, U+338F-3390, U+339D-339E, U+33A0-33A2, U+33A4-33A5, U+33CA, U+4DC0-4DFF, U+E000-E019, U+E052, U+E070-E072, U+E07D-E0B6, U+E0B8-E0BD, U+E0BF-E0FC, U+E100-E156, U+E158-E17F, U+E181-E1FE, U+E200-E236, U+E239-E23A, U+E241-E26C, U+E26E-E271, U+E27E-E292, U+E294-E299, U+E29B-E2FE, U+F006-F009, U+F010-F013, U+FE24-FE26, U+10400-1044F, U+1D100-1D126, U+1D129-1D1EA, U+1D300-1D356, U+1D400-1D454, U+1D456-1D49C, U+1D49E-1D49F, U+1D4A2, U+1D4A5-1D4AC, U+1D4AE-1D4B9, U+1D4BB, U+1D4BD-1D4C3, U+1D4C5-1D505, U+1D507-1D50A, U+1D50D-1D514, U+1D516-1D51C, U+1D51E-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D6A5, U+1D6A8-1D7CB, U+1D7CE-1D7FF, U+1F000-1F02B, U+1F030-1F093, U+1F0A0-1F0AE, U+1F0B1-1F0BF, U+1F0C1-1F0CF, U+1F0D1-1F0F5, U+1F100-1F1AD, U+1F1E6-1F202, U+1F210-1F23B, U+1F240-1F248, U+1F250-1F251, U+1F260-1F265, U+1F300-1F54E, U+1F550-1F6D2, U+1F6E0-1F6EC, U+1F6F0-1F6F6, U+1F700-1F773, U+1F780-1F7D8, U+1F7E0-1F7EB, U+1F7F0, U+1F800-1F80B, U+1F810-1F847, U+1F850-1F859, U+1F860-1F887, U+1F890-1F8AD, U+1F8B0-1F8B1, U+1F910-1F91E, U+1F920-1F927, U+1F930, U+1F933-1F93E, U+1F940-1F945, U+1F947-1F94B, U+1F950-1F95E, U+1F980-1F991, U+1F9C0; }
+
 /* Skip layout and paint for blocks far off screen: large documents open and type fast. */
 .odx-large > .odx-content > p, .odx-large > .odx-content > table, .odx-large > .odx-content > .odx-opaque { content-visibility: auto; contain-intrinsic-size: auto 1.5em; overflow-clip-margin: 3in; }
 /* (content-visibility contains paint: what a block draws outside its box was cut off, a hanging number in the indent
@@ -531,8 +538,12 @@ td[data-odx-phantom] > * { display: none; }
    paragraph's own line height gives its lines no floor (textspans.js): under exact spacing the run's
    line height of 0 left the paragraph 0px tall, its lines on top of one another; under at least 18pt its 1.33em (19.5px)
    made the line, not the 24px (corpus 2's Segoe UI paragraphs). Exact: the paragraph's line. At least: the larger. */
-@container style(--odx-runmult: 0) { .odx-content span[style*="--odx-flh"], .odx-hf span[style*="--odx-flh"] { --odx-lhv: inherit !important; } }
-@container style(--odx-lhlen: 1) and style(--odx-runmult: 1) { .odx-content span[style*="--odx-flh"], .odx-hf span[style*="--odx-flh"] { --odx-lhv: max(var(--odx-atleast, 0px), calc(var(--odx-flh) * 1em)) !important; } }
+/* A font whose italic face has a line of its own (--odx-ilh, props.js italicLine): its italic text takes that line, as
+   Word's does. (Segoe UI Semibold Italic's line gap: Word's prints of italic Semibold text, its lines 0.07px apart more
+   each, 2-3px by a page's foot.) */
+.odx-content span[style*="--odx-ilh"] em, .odx-hf span[style*="--odx-ilh"] em { --odx-lhv: calc(var(--odx-ilh) * var(--odx-runmult, 1)); --odx-flh: var(--odx-ilh); }
+@container style(--odx-runmult: 0) { .odx-content span[style*="--odx-flh"], .odx-hf span[style*="--odx-flh"], .odx-content span[style*="--odx-ilh"] em, .odx-hf span[style*="--odx-ilh"] em { --odx-lhv: inherit !important; } }
+@container style(--odx-lhlen: 1) and style(--odx-runmult: 1) { .odx-content span[style*="--odx-flh"], .odx-hf span[style*="--odx-flh"], .odx-content span[style*="--odx-ilh"] em, .odx-hf span[style*="--odx-ilh"] em { --odx-lhv: max(var(--odx-atleast, 0px), calc(var(--odx-flh) * 1em)) !important; } }
 /* The empty paragraph carrying a section break into newspaper columns (editor.js): no room, as in Word. */
 .odx-content > p.odx-collapse { display: none; }
 /* The empty paragraph carrying a continuous section break (editor.js): no room and no spacing of its own; a block of its

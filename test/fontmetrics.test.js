@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fontMetrics, eastMetrics } from '../src/fonts/wordmetrics.js';
-import { lineFactor, fontCss } from '../src/ooxml/props.js';
+import { lineFactor, fontCss, fontStack } from '../src/ooxml/props.js';
 import { ASCENT, wordAscent } from '../src/editor/baseline.js';
 
 test('Word\'s line and ascent come from the fonts\' own numbers, as measured in Word\'s prints', () => {
@@ -43,6 +43,15 @@ test('Segoe UI\'s other weights, and fonts the browser finds only by their full 
 });
 
 test('text in a symbol-charset font breaks between any two characters, as Word breaks it', () => {
-  for (const f of ['Wingdings', 'Wingdings 2', 'Wingdings 3', 'Webdings', 'Symbol']) assert.match(fontCss(f), /word-break:break-all/, f);
-  for (const f of ['Segoe UI Symbol', 'Calibri', 'Symbolic Sans']) assert.doesNotMatch(fontCss(f), /word-break/, f);
+  for (const f of ['Wingdings', 'Wingdings 2', 'Wingdings 3', 'Webdings', 'Symbol']) assert.match(fontCss(f), /line-break:anywhere;white-space:break-spaces/, f);
+  for (const f of ['Segoe UI Symbol', 'Calibri', 'Symbolic Sans']) assert.doesNotMatch(fontCss(f), /line-break|white-space/, f);
+});
+
+test('Segoe UI Symbol: its line and baseline as Segoe UI, and Calibri then Arial draw the letters it lacks', () => {
+  assert.equal(lineFactor('Segoe UI Symbol'), lineFactor('Segoe UI'));
+  assert.equal(fontMetrics('segoe ui symbol').ascent, fontMetrics('segoe ui').ascent);
+  const stack = fontStack('Segoe UI Symbol').split(', ');
+  assert.equal(stack[0], '"Segoe UI Symbol"');
+  assert.ok(stack.indexOf('"Calibri"') > 0 && stack.indexOf('"Calibri"') < stack.indexOf('"Arial"'), stack.join(', '));
+  assert.equal(stack.at(-1), 'sans-serif');
 });

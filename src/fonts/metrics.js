@@ -35,6 +35,7 @@ export const FONT_UNITS = {
   "segoe ui light": [2048,2210,514,0,2210,514],
   "segoe ui semibold": [2048,2210,514,0,2210,514],
   "segoe ui semilight": [2048,2210,514,0,2210,514],
+  "segoe ui symbol": [2048,2210,514,0,2210,514],
   "tahoma": [2048,2049,423,0,2049,423],
   "times new roman": [2048,1825,443,87,1825,443],
   "trebuchet ms": [2048,1923,455,0,1923,455],

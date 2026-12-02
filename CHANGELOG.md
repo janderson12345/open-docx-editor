@@ -30,7 +30,13 @@
 - **Each shape drag its own undo step**: two resizes, turns or moves of a shape within half a second had been undone
   as one.
 - **Symbol fonts break lines anywhere**: text in Symbol, Wingdings, Webdings and the like breaks between any two
-  characters, as Word breaks it.
+  characters, before punctuation too, and a space that doesn't fit goes to the start of the next line, as Word breaks
+  it.
+- **Segoe UI Symbol text sits where Word puts it**: its lines are placed as Segoe UI's (they had printed 0.7px low),
+  and the letters it lacks are drawn in Calibri, or Arial, as in Word, rather than built from its own parts or drawn in
+  the browser's fallback.
+- **Italic Segoe UI Semibold's line height**: its italic face's own, slightly taller line, as Word sets it (a page of
+  italic Semibold text had come out 2-3px short).
 
 ## 0.9.1 (2026-11-27)
 

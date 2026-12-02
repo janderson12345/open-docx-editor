@@ -51,9 +51,9 @@ const dings = await page.evaluate(async () => {
   v.dispatch(state.tr.addMark(1, state.doc.content.size - 1, state.schema.marks.font.create({ val: 'Wingdings' })));
   await new Promise((r) => setTimeout(r, 300));
   const t = document.querySelector('.odx-content p .odx-t');
-  return t ? getComputedStyle(t).wordBreak : null;
+  return t ? `${getComputedStyle(t).lineBreak} ${getComputedStyle(t).whiteSpace}` : null;
 });
-check(dings === 'break-all', `a Wingdings run breaks anywhere (${dings})`);
+check(dings === 'anywhere break-spaces', `a Wingdings run breaks anywhere, a space that doesn't fit going down (${dings})`);
 
 // The bundled stand-ins load from fonts.css: Carlito (Calibri's widths) is available whether or not it's installed.
 const carlito = await page.evaluate(async () => {

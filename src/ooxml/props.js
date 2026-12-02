@@ -525,7 +525,21 @@ export function themeFace(theme, name) {
   return theme[String(name).startsWith('major') ? 'major' : 'minor'] || null;
 }
 
+// Where Word draws the characters an installed font lacks, by font: the first of these whose character map has each.
+// Word's prints of Segoe UI Symbol text: Latin Extended (ą ł ć Č ğ ş) and Cyrillic in Calibri, Greek Extended (ὰ ῶ),
+// ɛ and combining marks in Arial; only characters missing from Segoe UI Symbol's own map (the browser's generic
+// sans-serif drew them all in Arial, each Polish or Russian word wider).
+const CHAR_FALLBACK = Object.assign(Object.create(null), { 'segoe ui symbol': ['Calibri', 'Arial'] });
 export function fontStack(name) {
+  const stack = ownStack(name);
+  const fall = CHAR_FALLBACK[String(name || '').toLowerCase()];
+  if (!fall) return stack;
+  const parts = stack.split(', ');
+  const more = fall.flatMap((f) => fontStack(f).split(', ').slice(0, -1)).filter((p, i, all) => !parts.includes(p) && all.indexOf(p) === i);
+  parts.splice(parts.length - 1, 0, ...more);
+  return parts.join(', ');
+}
+function ownStack(name) {
   const host = HOST.get(name);
   const stack = host && host !== name ? [quoted(name), quoted(host), ...baseStack(name).split(', ').slice(1)].join(', ') : baseStack(name);
   const key = omfFamily && OMF_KEY.get(String(name || '').toLowerCase());
@@ -652,8 +666,10 @@ function baseStack(name) {
 
 // Fonts the browser doesn't find by their family name, only by their full name: Windows lists these as families of
 // their own, as Word does, but Edge files them under another family ("Segoe UI" at weight 350 and so on) and draws the
-// next font in the stack. The samples' font names Edge finds only so, besides faces named as fonts. (Only these: with a
-// local() rule for every name the browser lacked, two SmartArt checks in test/textboxes.mjs failed; why wasn't traced.)
+// next font in the stack. The samples' font names Edge finds only so, besides faces named as fonts. (Only these, not a
+// local() rule for every name the browser lacks: a font the computer hasn't got at all leaves its rule's face failed,
+// and document.fonts.check() is false for good with a failed face in the stack, so a picture measured before its
+// stand-in loaded was never drawn again (svgfonts.js redrawLater gives up): smartart.docx's boxes, test/textboxes.mjs.)
 const FULL_NAME_ONLY = new Set(['segoe ui semilight', 'arial rounded mt bold', 'franklin gothic medium cond']);
 // That font alone, as a family of its own ("odx-local Segoe UI Semilight": the installed face by its full name, and
 // its italic where there is one), or nothing where the browser has the family or there's no DOM.
@@ -686,8 +702,15 @@ const LINE = Object.assign(Object.create(null), Object.fromEntries([
   'verdana', 'tahoma', 'georgia', 'aptos', 'aptos display', 'century schoolbook', 'century', 'aptos narrow', 'open sans',
   'noto sans', 'noto serif', 'ubuntu', 'arial unicode ms', 'roboto', 'lato', 'candara', 'corbel', 'constantia',
   'arial narrow', 'trebuchet ms', 'comic sans ms', 'impact', 'arial black', 'garamond', 'ms gothic',
-  'segoe ui semilight', 'segoe ui black', 'arial rounded mt bold', 'franklin gothic medium cond',
+  'segoe ui semilight', 'segoe ui black', 'arial rounded mt bold', 'franklin gothic medium cond', 'segoe ui symbol',
 ].map((f) => [f, fontMetrics(f).line])));
+// Fonts whose italic face has a line of its own, which Word takes for italic text (where the face is installed): Segoe
+// UI Semibold Italic's hhea line gap of 9 units, which Semibold's regular face lacks, 2733/2048 against 2724/2048.
+// (Word's prints of italic Semibold text: its lines 0.07px further apart each, 2-3px by a page's foot. Of the fonts
+// the editor sizes lines by, the only one whose faces differ so; Book Antiqua's bold faces' differ too, unchecked.)
+const ITALIC_LINE = Object.assign(Object.create(null), { 'segoe ui semibold': 1.3345 });
+/** The italic face's own line per em where it differs from the font's (italic text takes it), else 0. */
+export const italicLine = (name) => ITALIC_LINE[String(name || '').toLowerCase()] || 0;
 const measured = new Map();
 /** ascent + descent per em of a font the table doesn't know, measured in the browser if it is installed. */
 function measure(key) {
@@ -740,12 +763,13 @@ export const lineFactor = (name) => {
     || (fallbackOf(name) && !sameFont(fallbackOf(name), name) ? lineFactor(fallbackOf(name)) : 0) || 1.17;
 };
 /** CSS for a font: the family stack plus the custom property paragraph line heights scale. */
-export const fontCss = (name) => `font-family:${fontStack(name)};--odx-lh:${lineFactor(name)}${faceCss(name)}${SYMBOL_CHARSET.test(name || '') ? ';word-break:break-all' : ''}`;
-// The symbol-charset fonts, whose text Word breaks between any two characters, words or not: its prints of new documents
-// in each of them, "staffin" at the end of a line and "g," at the start of the next, where the browser had taken the
-// whole word down (a line in six, a page in 50). (break-all, not line-break:anywhere: that breaks before punctuation
-// too, as Word does, but with spaces still hanging at line ends it fit more on a line than Word, and Webdings' document
-// came out two pages short where this leaves one. Where Word puts a space that doesn't fit isn't settled; see TODO.md.)
+export const fontCss = (name) => `font-family:${fontStack(name)};--odx-lh:${lineFactor(name)}${faceCss(name)}${SYMBOL_CHARSET.test(name || '') ? `;${SYMBOL_BREAK}` : ''}`;
+// The symbol-charset fonts, whose text Word breaks between any two characters, words, punctuation and spaces alike: its
+// prints of new documents in each of them, "staffin" at the end of a line and "g," at the start of the next, "P" at the
+// end of one and ".O." at the start of the next, and a space that doesn't fit at the start of the next line, as wide as
+// it is (Wingdings page 1, x 83.1pt where the others start at 72). (break-all alone kept "P.O." whole and let a space
+// hang past the margin; line-break:anywhere alone let the spaces hang too, and fit more on a line than Word.)
+export const SYMBOL_BREAK = 'line-break:anywhere;white-space:break-spaces';
 const SYMBOL_CHARSET = /^(symbol|wingdings|wingdings 2|wingdings 3|webdings|marlett|mt extra|bookshelf symbol 7|ms outlook)$/i;
 /**
  * A face named as a font ("Arial Bold", "Times New Roman Bold Italic") is drawn in that face, bold or italic not asked

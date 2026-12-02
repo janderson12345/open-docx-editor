@@ -15,8 +15,9 @@ export const ASCENT = Object.fromEntries([
   'trebuchet ms', 'century schoolbook', 'century', 'aptos', 'aptos narrow', 'aptos display', 'consolas', 'ubuntu',
   'ubuntu mono', 'arial narrow', 'garamond', 'microsoft sans serif',
   // (Segoe UI's other weights, its metrics each: without them their lines printed 0.7px low throughout, Word's prints
-  // of new documents in each weight.)
-  'segoe ui light', 'segoe ui semilight', 'segoe ui semibold', 'segoe ui black',
+  // of new documents in each weight. Segoe UI Symbol likewise, and without it a line found the Calibri after it in its
+  // stack, drawn for the letters it lacks, and printed 2px high.)
+  'segoe ui light', 'segoe ui semilight', 'segoe ui semibold', 'segoe ui black', 'segoe ui symbol',
 ].map((f) => [f, fontMetrics(f).ascent]));
 // What remains, per font, in px whatever the size: the average error of printed lines against Word's own PDFs, by font
 // and size (tools/word-compare). Times New Roman sits 0.33-0.36px high at every size from 8 to 14pt, so it's a
