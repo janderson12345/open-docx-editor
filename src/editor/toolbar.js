@@ -483,6 +483,8 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
     markupSel.value = mode;
     return true;
   });
+  // Print once the pages have settled (a font still loading would lay them out again after the print was taken).
+  const print = () => { const v = getView(); Promise.resolve(v?.odx?.pages?.settle?.()).catch(() => {}).then(() => window.print()); };
   const markupSel = pick('Markup view', 'odx-markupsel', [el('option', { value: 'simple' }, 'Simple Markup'), el('option', { value: 'all' }, 'All Markup'), el('option', { value: 'none' }, 'No Markup'), el('option', { value: 'original' }, 'Original')],
     (val, v) => setMarkupView(val)(v.state, v.dispatch, v));
   const trackSel = pick('Track Changes', 'odx-tracksel', [el('option', { value: 'off' }, 'Off'), el('option', { value: 'on' }, 'For Everyone')],
@@ -696,7 +698,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
           btn('▯', 'One page: fit a whole page in the window', withView((v) => zoomOfView(v).set('onePage')), { label: 'One Page' }),
           btn('↔', 'Page width: fit the page to the window\'s width', withView((v) => zoomOfView(v).set('pageWidth')), { label: 'Page Width' }))),
       grp('Show', b.ruler, b.nav),
-      grp('Print', btn('🖶', 'Print, or Save as PDF from the print dialog', () => window.print(), { label: 'Print', big: true })),
+      grp('Print', btn('🖶', 'Print, or Save as PDF from the print dialog', print, { label: 'Print', big: true })),
       grp('Header & Footer', btn('▭', 'Edit header and footer', withView((v) => hf.editStory(v.odx.main || v, 'header')), { label: 'Header & Footer', big: true })),
     ],
   };
@@ -751,8 +753,8 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
       features.openFile !== false && fileItem('📂', 'Open', () => fileInput.click()),
       el('hr'),
       fileItem('⧉', 'Create a Copy', () => onSave(), 'Download a copy as .docx'),
-      onExportPdf ? fileItem('↦', 'Export as PDF', () => onExportPdf(), 'Download a PDF of the pages') : fileItem('↦', 'Export', () => window.print(), 'Save as PDF from the print dialog'),
-      fileItem('🖶', 'Print', () => window.print(), 'Ctrl+P'),
+      onExportPdf ? fileItem('↦', 'Export as PDF', () => onExportPdf(), 'Download a PDF of the pages') : fileItem('↦', 'Export', print, 'Save as PDF from the print dialog'),
+      fileItem('🖶', 'Print', print, 'Ctrl+P'),
       el('hr'),
       fileItem('ⓘ', 'Info', () => { showTab('Review'); setTimeout(() => wcBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); }, 'Word count and document details'))]);
   }

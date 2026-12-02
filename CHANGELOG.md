@@ -14,6 +14,9 @@
   drawn by CSS rather than as text in the button, so screen readers and speech input use the button's name alone.
 - **Dependencies**: development tools updated for two advisories (cross-spawn, ws; neither in the published package),
   and the rest to the latest within their ranges, among them prosemirror-view 1.44 and Playwright 1.65.
+- **PDF export and Print right after opening**: they wait for the fonts the pages asked for and lay out a long
+  document in full first, so they draw the pages as they settle (a long document had exported its 35 pages drawn from
+  estimates, not its 32).
 - **Symbol fonts break lines anywhere**: text in Symbol, Wingdings, Webdings and the like breaks between any two
   characters, as Word breaks it.
 

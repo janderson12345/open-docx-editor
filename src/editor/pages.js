@@ -3921,7 +3921,7 @@ export function createPages(view, session, { sheet, scope }) {
   // While typing, wait for a pause so pagination never slows keystrokes down.
   const scheduleIdle = () => {
     clearTimeout(timer);
-    timer = setTimeout(schedule, 250);
+    timer = setTimeout(() => { timer = 0; schedule(); }, 250);
   };
   // Re-run when anything changes size (fonts and images loading, window resizes).
   // Re-run when something changes size on its own: web fonts or images
@@ -4029,6 +4029,34 @@ export function createPages(view, session, { sheet, scope }) {
 
   return {
     update: scheduleIdle,
+    /**
+     * Promise once the pages are as they will stay: the fonts the text asked for loaded and the layout they set off run
+     * now rather than on idle (at most `max` ms). PDF export and the Print button wait for it: a stand-in font requested
+     * as the first layout drew the text (Liberation Serif for Times New Roman) arrives a moment later and lays the pages
+     * out again up to 2s after, and an export in between drew the fallback font's pages (contents-long-document: 35, not 32).
+     */
+    async settle(max = 10000) {
+      const end = performance.now() + max;
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      for (let round = 0; !destroyed && round < 10; round++) {
+        if (document.fonts) await fontsSettled(Math.max(0, end - performance.now()));
+        if (destroyed) return;
+        // (A long document opened from estimates is laid out in full now, not on idle 1.5s after its fonts: its 35 pages
+        // drawn from estimates were exported, 32 once laid out.)
+        const large = sheet.classList.contains('odx-large') && !printing;
+        if (large) { sheet.classList.remove('odx-large'); pushRound = null; }
+        const waiting = !!(timer || frame) || large;
+        if (waiting) {
+          clearTimeout(timer);
+          timer = 0;
+          passed = false;
+          for (let k = 0; k < 120 && !passed; k++) { if (frame) cancelAnimationFrame(frame); layout(); }
+        }
+        // (The text drawn by that layout may ask for fonts of its own: they start loading within a frame or two.)
+        await frames();
+        if ((!waiting && document.fonts?.status !== 'loading' && !timer && !frame) || performance.now() > end) return;
+      }
+    },
     balloons: () => unzoomed(() => drawBalloons(view, session, sheet, pageTop(pages) - gap)),
     /** Headers or footers changed: measure and draw them again. */
     restory() {

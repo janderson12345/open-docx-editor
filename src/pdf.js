@@ -40,6 +40,8 @@ const SKIP = '.odx-markup, .odx-ruler, .odx-imgsize, .odx-fm-layer, .odx-hfedit-
 export async function exportPdf(editor, { title, author, localFonts = true, fallbackFonts = FALLBACK_CDN } = {}) {
   const view = editor.view || editor;
   const pageEl = view.dom.closest('.odx-page') || view.dom.parentElement;
+  // The pages as they will stay: fonts the text asked for loaded, and the layout they set off run (see pages.js settle).
+  await view.odx?.pages?.settle?.();
   // Fields updated first, as Word does when it exports (page references, cross-references), and the pages laid out
   // again if any changed (pagination waits a moment after a change).
   if (typeof editor.updateFields === 'function' && editor.updateFields() > 0) await new Promise((r) => setTimeout(r, 450));
