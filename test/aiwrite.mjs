@@ -36,6 +36,9 @@ const openAi = async () => { await page.click('.odx-rtab:text-is("Home")'); awai
 const click = (label) => page.evaluate((l) => [...document.querySelectorAll('.odx-pop .odx-item')].find((b) => b.textContent.trim() === l)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })), label);
 
 // A rewrite of the first paragraph (the cursor in it, nothing selected): tracked under "AI", only the edit.
+// (After the double-click time: this click lands where the one that started the typing did, and two clicks there
+// within 500ms are a double-click, which selects a word; prosemirror-view counts them itself since 1.43.)
+await page.waitForTimeout(600);
 await page.click('.odx-content p >> nth=0');
 await openAi();
 await click('Make it shorter');
