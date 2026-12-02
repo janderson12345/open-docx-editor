@@ -665,7 +665,7 @@ function vmlShape(shape, needText, sized = true) {
 
 /** A w:drawing element from its XML, or null. */
 function drawingEl(xml) {
-  let el = null;
+  let el;
   try { el = parseXml(xml.replace('<w:drawing>', `<w:drawing${missingDecls(xml)}>`)).documentElement; } catch { return null; }
   return el && el.localName === 'drawing' ? el : null;
 }
@@ -1091,7 +1091,7 @@ function readDrawing(drawing, ctx, rPrXml) {
   const side = (k) => (fx ? Math.round(Math.max(0, Number(fx.getAttribute(k)) || 0) / EMU_PER_PX * 100) / 100 : 0);
   const left = side('l'), right = side('r');
   let effect = [below > 0 && `--odx-fx:${below}px`, above > 0 && `--odx-fxt:${above}px`, left > 0 && `--odx-fxl:${left}px`, right > 0 && `--odx-fxr:${right}px`].filter(Boolean).join(';');
-  let src = null;
+  let src;
   let grown = false;
   let floatPad = 0;
   const uri = [...drawing.getElementsByTagName('*')].find((e) => e.localName === 'graphicData')?.getAttribute('uri') || '';

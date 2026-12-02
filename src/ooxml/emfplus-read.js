@@ -173,7 +173,7 @@ export const readBrush = (r, end, h) => {
     const flags = r.u32(); r.u32();
     const center = r.u32(), cx = r.f32(), cy = r.f32();
     const cnt = r.u32(); const surround = []; for (let i = 0; i < cnt; i++) surround.push(r.u32());
-    let pts = [], curved = false;
+    let pts, curved = false;
     if (flags & 1) {
       const size = r.u32(), start = r.o;
       const p = readPath(r);

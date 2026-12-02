@@ -116,9 +116,9 @@ check(await page.evaluate(() => window.odx.draft()) === null && !(await page.eva
   await page.waitForTimeout(800);
   const after = await page.evaluate(() => {
     const doc = window.odx.view.state.doc;
-    let texts = 0, spanned = 0;
+    let texts = 0;
     for (const p of document.querySelectorAll('.odx-content p')) for (const n of p.childNodes) if (n.nodeType === 3 && n.data) texts++;
-    spanned = document.querySelectorAll('.odx-content p .odx-t').length;
+    const spanned = document.querySelectorAll('.odx-content p .odx-t').length;
     let marks = 0;
     doc.descendants((n) => { if (n.marks.some((m) => m.type.name === 'ins' || m.type.name === 'del')) marks++; });
     return { first: doc.firstChild.textContent, last: doc.lastChild.textContent, marks, texts, spanned, classes: document.querySelectorAll('.odx-content ins, .odx-content del, .odx-content [data-rev], .odx-content [class*="odx-rev"]').length };

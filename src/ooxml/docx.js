@@ -317,7 +317,7 @@ export class DocxSession {
       for (const d of list) {
         // (From another editor in the room: only the element its key names, with that id, and well-formed; anything
         // else is skipped, so a broken or stray definition can't go into the parts or stop the rest.)
-        let src = null;
+        let src;
         try { src = kids(parseXml(`<x xmlns:w="${NS.w}"${missingDecls(d.xml, ['w'])}>${d.xml}</x>`).documentElement)[0]; } catch { continue; }
         if (!src || src.namespaceURI !== NS.w || src.localName !== d.kind || src.getAttributeNS(NS.w, idAttr[d.kind]) !== String(d.id)) continue;
         const el = doc.importNode(src, true);

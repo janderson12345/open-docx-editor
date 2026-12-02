@@ -115,7 +115,7 @@ export function emfPlusToSvg(input, { bx, by }, h) {
         40: (x, y) => (x + y) % 4 === 0 || (x - y + 8) % 8 === 0, 41: (x, y) => y < 4 ? (x + y) % 2 === 0 : x < 4 && y < 6, 42: (x, y) => (x === 2 && y === 1) || (x === 3 && y === 2) || (x === 6 && y === 5) || (x === 5 && y === 6),
         45: (x, y) => y === 0 || (y < 4 && x === 0) || (y === 4) || (y > 4 && x === 4), 47: (x, y) => x % 2 === 0 && y % 2 === 0,
       }[brush.style];
-      let ink = '';
+      let ink;
       const cellsOf = (on) => { const c = []; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (on(x, y)) c.push(`M${x} ${y}h1v1h-1Z`); return `<path d="${c.join('')}" fill="${argb(brush.fore)}" fill-opacity="${n(alpha(brush.fore))}"/>`; };
       if (lines || more) ink = `<path d="${lines || more[0]}" fill="none" stroke="${argb(brush.fore)}" stroke-opacity="${n(alpha(brush.fore))}" stroke-width="${lines ? 1 : more[1]}"/>`;
       else if (pct) ink = cellsOf((x, y) => (pct === 50 ? (x + y) % 2 === 0 : ((x * 37 + y * 21) % 64) < (pct * 64) / 100));

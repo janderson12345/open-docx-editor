@@ -20,7 +20,7 @@ export class DocxPackage {
     try {
       files = unzipSync(u8);
     } catch (e) {
-      throw new Error('Not a .docx file (could not unzip): ' + e.message);
+      throw new Error('Not a .docx file (could not unzip): ' + e.message, { cause: e });
     }
     if (!files['[Content_Types].xml']) throw new Error('Not a .docx file: [Content_Types].xml missing');
     return new DocxPackage(isStrict(files) ? fromStrict(files) : files);

@@ -140,7 +140,7 @@ export const tableVert = (dir) => (state, dispatch, view) => {
   const $head = sel.$head;
   if (!view.endOfTextblock(dir > 0 ? 'down' : 'up')) return false;
   const d = edgeCell($head, dir);
-  let target = null; // the textblock's $pos to go to
+  let target; // the textblock's $pos to go to
   let x;
   try { x = goal && goal.head === $head.pos ? goal.x : caretAt(view); } catch { return false; }
   if (d != null) {
