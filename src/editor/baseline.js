@@ -46,7 +46,11 @@ Object.setPrototypeOf(OFFSET, null);
  */
 export const wordAscent = (family) => (Object.hasOwn(ASCENT, family) ? fontMetrics(family).wordAscent : undefined);
 /** The first family of a computed style's stack that ASCENT knows, lowercase, or ''. */
-export const knownFamily = (cs) => cs.fontFamily.split(',').map((f) => f.replace(/["']/g, '').trim().toLowerCase()).find((f) => Object.hasOwn(ASCENT, f)) || '';
+// Fonts whose numbers count only where the document names them, not where they stand in for a missing font of other
+// metrics: Segoe UI Symbol drawing Arial Unicode MS's check marks (samples 22, 23 and 25's tables) took its taller
+// ascent for the line and set the cells' text 3.3px low, 2px under Word's.
+const OWN_ONLY = new Set(['segoe ui symbol']);
+export const knownFamily = (cs) => cs.fontFamily.split(',').map((f) => f.replace(/["']/g, '').trim().toLowerCase()).find((f, i) => Object.hasOwn(ASCENT, f) && (i === 0 || !OWN_ONLY.has(f))) || '';
 /** How far (px) a span's text is raised in its paragraph `el`: its wrappers' vertical-align (not its own), or null when one isn't a length. */
 export function raiseOf(span, el) {
   let r = 0;

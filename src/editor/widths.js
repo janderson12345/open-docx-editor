@@ -7,7 +7,7 @@
 import { Plugin, PluginKey } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { fitOf } from './fittext.js';
-import { ASCENT, wordAscent } from './baseline.js';
+import { wordAscent, knownFamily } from './baseline.js';
 import { lineFactor } from '../ooxml/props.js';
 
 const key = new PluginKey('odx-widths');
@@ -111,7 +111,7 @@ function spanBox(font, lh, where) {
   boxes.set(k, v);
   return v;
 }
-const famOf = (cs) => cs.fontFamily.split(',').map((f) => f.replace(/["']/g, '').trim().toLowerCase()).find((f) => Object.hasOwn(ASCENT, f)) || '';
+const famOf = knownFamily;
 const fontOfCs = (cs) => `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
 /** The line height (px) for a text span in another font than its paragraph's, or 0 to leave it. */
 function mixedLine(host, cs) {

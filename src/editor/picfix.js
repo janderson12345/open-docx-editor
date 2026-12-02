@@ -9,7 +9,7 @@
 // Measured per paragraph (lhfix.js, once its line height is chosen): the difference for each line holding a picture
 // taller than the text, added (or taken off) under the paragraph by --odx-picb (editor.css), and for at-least and exact
 // lines a margin above each picture (--odx-picmt) that puts its line's top where Word's is.
-import { ASCENT } from './baseline.js';
+import { ASCENT, knownFamily } from './baseline.js';
 import { fontMetrics } from '../fonts/wordmetrics.js';
 import { layoutRect, lineHeightOf } from './util.js';
 
@@ -59,7 +59,7 @@ export function pictureFix(el, box, lhv) {
   if (!texts.length) return null;
   const rcs = getComputedStyle(texts[0].parentElement);
   // (Own entries only: a font named "constructor" isn't a known font.)
-  const family = rcs.fontFamily.split(',').map((f) => f.replace(/["']/g, '').trim().toLowerCase()).find((f) => Object.hasOwn(ASCENT, f));
+  const family = knownFamily(rcs);
   if (!family) return null;
   const pcs = getComputedStyle(el);
   const fs = parseFloat(rcs.fontSize);
@@ -166,7 +166,7 @@ export function pictureAlone(el, box) {
   const bottoms = imgs.map((i) => layoutRect(i).bottom);
   if (Math.max(...bottoms) - Math.min(...bottoms) > 1) return null; // (on one line)
   const pcs = getComputedStyle(el);
-  const family = pcs.fontFamily.split(',').map((f) => f.replace(/["']/g, '').trim().toLowerCase()).find((f) => Object.hasOwn(ASCENT, f));
+  const family = knownFamily(pcs);
   if (!family) return null;
   const fs = parseFloat(pcs.fontSize);
   const lf = parseFloat(pcs.getPropertyValue('--odx-lh')) || 1.17;
