@@ -309,6 +309,12 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
       view.odx.flushStories?.(); // (with the text of a header, footer or note still being edited)
       return view.odx.session.save(view.state.doc);
     },
+    /**
+     * Promise once the pages are as they will stay until something changes (after an open in progress): the fonts the text asked for loaded, a long
+     * document laid out in full, no layout pending (run now rather than on idle; at most `maxMs`). What printing and PDF
+     * export wait for. The container also gets an 'odx-settled' event (detail.pages) each time the pages settle.
+     */
+    async whenSettled(maxMs = 10000) { if (opening) await opening; await view?.odx.pages?.settle(maxMs); },
     /** The zoom the pages are shown at (1 is 100%); the layout, printing and PDF export are always at 100%. */
     get zoom() { return view?.odx.zoom.value ?? zoomWas; },
     /** Show the pages at `zoom` (0.1 to 5), or 'pageWidth' / 'onePage' to fit the window as it resizes. */
@@ -339,6 +345,10 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
   };
+  // (An open in progress, for whenSettled: the file's name is set before its first layout and onOpened.)
+  let opening = null;
+  const openDoc = api.open;
+  api.open = (...args) => { const p = openDoc.apply(api, args); opening = p.catch(() => {}); return p; };
   // Drafts (src/editor/drafts.js): unsaved changes kept in this browser, offered back on opening.
   let draftTimer = null;
   let draftNote = null;

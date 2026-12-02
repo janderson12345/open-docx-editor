@@ -6,7 +6,7 @@
 import { chromium, firefox, webkit } from 'playwright';
 import fs from 'node:fs';
 import { unzipSync, strFromU8 } from 'fflate';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 
 const { server } = serveDemo();
 // (BROWSER=firefox or webkit: in those engines, Playwright's own builds.)
@@ -22,7 +22,7 @@ await page.goto(`http://localhost:${server.address().port}/`);
 await page.waitForSelector('.odx-content p');
 await page.setInputFiles('input[type=file]', 'test/fixtures/shape-edit.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'shape-edit.docx');
-await page.waitForTimeout(800);
+await settled(page);
 
 // The shapes' nodes, in document order: size, place and XML.
 const shapes = () => page.evaluate(() => {
@@ -32,17 +32,17 @@ const shapes = () => page.evaluate(() => {
 });
 const imgs = page.locator('.odx-content img[src^="data:image/svg"]');
 // (Esc first: a selected one's overlay, which drags it, lies over it.)
-const select = async (i) => { if (await page.locator('.odx-imgsize').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); } await imgs.nth(i).click(); await page.waitForTimeout(250); };
+const select = async (i) => { if (await page.locator('.odx-imgsize').count()) { await page.keyboard.press('Escape'); await settled(page); } await imgs.nth(i).click(); await settled(page); };
 const drag = async (sel, dx, dy, mod) => {
   const b = await page.locator(sel).boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   if (mod) await page.keyboard.down(mod);
   await page.mouse.down();
   await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy, { steps: 6 });
-  await page.waitForTimeout(120);
+  await settled(page);
   await page.mouse.up();
   if (mod) await page.keyboard.up(mod);
-  await page.waitForTimeout(400);
+  await settled(page);
 };
 const avOf = (xml) => [...(/<a:avLst>([\s\S]*?)<\/a:avLst>/.exec(xml)?.[1] || '').matchAll(/name="(\w+)" fmla="val (-?\d+)"/g)].map((m) => `${m[1]}=${m[2]}`).join(' ');
 const xfrmOf = (xml) => /<wps:spPr><a:xfrm([^>]*)>/.exec(xml)?.[1].trim() || '';
@@ -66,7 +66,7 @@ const head = (x) => Number(/name="adj2" fmla="val (\d+)"/.exec(x)?.[1] ?? 50000)
 check(Math.abs(head(a3.xml) - head(a2.xml) - 40) < 2, `its head handle makes the head 40px longer (${avOf(a3.xml)})`);
 check(avOf(a3.xml).startsWith('adj1=50000 adj2='), 'every adjust value written, in order (Word won\'t open a file with only some)');
 await page.keyboard.press('Control+z');
-await page.waitForTimeout(300);
+await settled(page);
 check(avOf((await shapes())[0].xml) === '', 'undo takes the adjust back');
 
 // 2. The callout: its pointer drawn past its box (the picture larger round it, the box where it was).
@@ -122,7 +122,7 @@ await page.mouse.move(rh.x + rh.width / 2, rh.y + rh.height / 2);
 await page.mouse.down();
 await page.mouse.move(centre.x + centre.width / 2 + 150, centre.y + centre.height / 2 + 3, { steps: 8 });
 await page.mouse.up();
-await page.waitForTimeout(500);
+await settled(page);
 const t1 = (await shapes())[0];
 check(Math.abs(rotOf(t1.xml) - 90) <= 2, `dragged to its right, it turns to 90 degrees (${rotOf(t1.xml)})`);
 // (Drawn its left and top room along from its box, as Word draws a turned shape in line with the text.)
@@ -139,7 +139,7 @@ await page.mouse.down();
 await page.mouse.move(c2.x + c2.width / 2 + 100, c2.y + c2.height / 2 + 63, { steps: 8 }); // (about 122 degrees)
 await page.mouse.up();
 await page.keyboard.up('Shift');
-await page.waitForTimeout(400);
+await settled(page);
 const t2 = (await shapes())[0];
 check(rotOf(t2.xml) % 15 === 0 && Math.abs(rotOf(t2.xml) - 120) <= 15, `with Shift, a multiple of 15 degrees (${rotOf(t2.xml)})`);
 await page.keyboard.press('Alt+ArrowRight');
@@ -147,8 +147,8 @@ await page.keyboard.press('Control+Alt+ArrowLeft');
 const t3 = (await shapes())[0];
 check(rotOf(t3.xml) === rotOf(t2.xml) + 14, `Alt+Right turns it 15 more, Ctrl+Alt+Left 1 back (${rotOf(t2.xml)} -> ${rotOf(t3.xml)})`);
 // A turned shape's handles turn with it: its side handle makes it longer along its own length.
-// (Undo, step by step, back to the first turn: two quick keys may be one step.)
-for (let k = 0; k < 4 && rotOf((await shapes())[0].xml) !== rotOf(t1.xml); k++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(200); }
+// (Undo, step by step, back to the first turn: each drag is its own step.)
+for (let k = 0; k < 4 && rotOf((await shapes())[0].xml) !== rotOf(t1.xml); k++) { await page.keyboard.press('Control+z'); await settled(page); }
 const t4 = (await shapes())[0];
 check(rotOf(t4.xml) === rotOf(t1.xml) && roomOf(t4.xml) === roomOf(t1.xml), `undo takes the turns back (${rotOf(t4.xml)})`);
 await select(0);
@@ -189,7 +189,7 @@ const dragTo = async (i, target, mod) => {
   const shown = await page.locator('.odx-dropcaret').count();
   await page.mouse.up();
   if (mod) await page.keyboard.up(mod);
-  await page.waitForTimeout(400);
+  await settled(page);
   return shown;
 };
 const w0 = await where();
@@ -199,7 +199,7 @@ check(caretShown === 1, 'a caret shows where a dragged shape will go');
 check(w1.split(',').length === w0.split(',').length && w1 !== w0 && w1.split(',').pop() === w1.split(',').reduce((a, v) => (Number(v) > Number(a) ? v : a)), `the callout dragged to the last paragraph moves there (paragraphs ${w0} -> ${w1})`);
 check(!(await page.locator('.odx-dropcaret').count()), 'and the caret goes');
 await page.keyboard.press('Control+z');
-await page.waitForTimeout(300);
+await settled(page);
 check((await where()) === w0, 'undo puts it back');
 await dragTo(0, 'End.', 'Control');
 const w2 = await where();
@@ -211,7 +211,7 @@ await page.keyboard.press('Control+z');
 // edge); straight lines, as tall or as wide as nothing, are drawn; a floating line sits at its offset, as Word prints it.
 await page.setInputFiles('input[type=file]', 'test/fixtures/shapeclip-word.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'shapeclip-word.docx');
-await page.waitForTimeout(800);
+await settled(page);
 const clip = await page.evaluate(async () => {
   const out = [];
   for (const img of document.querySelectorAll('.odx-content img[src^="data:image/svg"]')) {

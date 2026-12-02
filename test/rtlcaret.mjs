@@ -5,7 +5,7 @@
 // near its column, not put at the cell's start. A place is p:o, the paragraph's index (the cells in order) and the
 // offset in its text. (The cells, not exact offsets, where fonts would move them.)
 import { chromium, firefox, webkit } from 'playwright';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 
 const { server } = serveDemo();
 const engine = { firefox, webkit }[process.env.BROWSER];
@@ -20,7 +20,7 @@ await page.goto(`http://localhost:${server.address().port}/`);
 await page.waitForSelector('.odx-content p');
 await page.setInputFiles('input[type=file]', 'test/fixtures/rtl-caret.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'rtl-caret.docx');
-await page.waitForTimeout(2000);
+await settled(page);
 await page.click('.odx-content p');
 await page.evaluate(() => {
   const view = window.odx.view;
@@ -32,7 +32,7 @@ await page.evaluate(() => {
 });
 const at = (p, o) => page.evaluate(([a, b]) => window.__at.set(a, b), [p, o]);
 const here = () => page.evaluate(() => window.__at.get());
-const press = async (key, times = 1) => { const out = []; for (let i = 0; i < times; i++) { await page.keyboard.press(key); await page.waitForTimeout(30); out.push(await here()); } return out; };
+const press = async (key, times = 1) => { const out = []; for (let i = 0; i < times; i++) { await page.keyboard.press(key); await settled(page); out.push(await here()); } return out; };
 const s = (x) => `${x.p}:${x.o}`;
 
 // The table's cells are paragraphs 7-12 (row 1: 7 "תא אחד", 8 "cell two", 9 "תא 3 עם 45"; row 2: 10-12); 6 is the

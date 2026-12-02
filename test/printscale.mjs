@@ -40,7 +40,7 @@ for (const [name, n] of [['short', 1], ['long', 4]]) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url);
   await page.waitForSelector('.odx-content p');
-  await openFixture(page, file, 2000);
+  await openFixture(page, file);
   const before = await page.evaluate(() => JSON.stringify(window.odx.view.state.doc.toJSON()));
   const sheets = await page.evaluate(() => document.querySelectorAll('.odx-sheets > .odx-sheet').length);
   // What the print works on, read as it starts (after the editor's own beforeprint).

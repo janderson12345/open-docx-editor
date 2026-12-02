@@ -4,6 +4,7 @@
 // multiple of 15 degrees). A shape's yellow handles change its adjust values (an arrow's head, a rounded rectangle's
 // corners, a callout's pointer). Each change is one undoable step, saved in the drawing's own XML (see the writer).
 import { Plugin, NodeSelection, TextSelection } from 'prosemirror-state';
+import { closeHistory } from 'prosemirror-history';
 import { editTextBox } from './txbxedit.js';
 import { editChart, chartXmlAt } from './charts.js';
 import { zoomOf } from './zoom.js';
@@ -141,8 +142,9 @@ export function imageResizePlugin() {
         img.style.width = `${r.width + 2 * pad}px`;
         img.style.height = `${r.height + 2 * pad}px`;
       };
+      // (Each drag its own undo step, as in Word: two drags within the history's half second had been undone as one.)
       const commit = (pos, node, r) => {
-        const tr = view.state.tr.setNodeMarkup(pos, null, { ...node.attrs, ...r });
+        const tr = closeHistory(view.state.tr).setNodeMarkup(pos, null, { ...node.attrs, ...r });
         view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)));
         view.focus();
       };
@@ -350,7 +352,7 @@ export function imageResizePlugin() {
           box.classList.remove('odx-imgsize-dragging');
           if (!dragging || drop == null || drop === pos || drop === pos + node.nodeSize) { place(); return; }
           const copy = ev.ctrlKey || ev.metaKey;
-          const tr = view.state.tr;
+          const tr = closeHistory(view.state.tr);
           if (!copy) tr.delete(pos, pos + node.nodeSize);
           const at = copy ? drop : tr.mapping.map(drop);
           tr.insert(at, node);

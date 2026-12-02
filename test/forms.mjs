@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import './setup.js';
 import { readFieldValues } from '../src/fieldsNode.js';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { DocxSession } from '../src/ooxml/docx.js';
 import { blankDocxBytes } from '../src/ooxml/template.js';
@@ -30,7 +30,7 @@ await page.goto(`http://localhost:${server.address().port}/`);
 await page.waitForSelector('.odx-content p');
 await page.setInputFiles('input[type=file]', 'test/fixtures/form.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'form.docx');
-await page.waitForTimeout(800);
+await settled(page);
 await page.evaluate(() => window.odx.setForms(true));
 check(await page.evaluate(() => getComputedStyle(document.querySelector('.odx-toolbar')).display === 'none'), 'forms mode hides the ribbon');
 const before = await outside();
@@ -106,7 +106,7 @@ catch (e) { check(false, `saved file: ${e.stdout}`); }
   fs.writeFileSync('test/out/legacyform.docx', zipSync(files));
   await page.setInputFiles('input[type=file]', 'test/out/legacyform.docx');
   await page.waitForFunction(() => window.odx?.fileName === 'legacyform.docx');
-  await page.waitForTimeout(500);
+  await settled(page);
   await page.evaluate(() => window.odx.setForms(true));
   await page.click('.odx-content p', { position: { x: 5, y: 5 } }); // (the caret goes to the field, its blank selected)
   const paste = (text) => page.evaluate((t) => {
@@ -130,7 +130,7 @@ catch (e) { check(false, `saved file: ${e.stdout}`); }
 {
   await page.setInputFiles('input[type=file]', 'test/fixtures/binding.docx');
   await page.waitForFunction(() => window.odx?.fileName === 'binding.docx');
-  await page.waitForTimeout(800);
+  await settled(page);
   // Each inline control's text and range, by its tag (read from the editor's marks).
   const fieldsIn = () => page.evaluate(() => {
     const out = {};
@@ -159,7 +159,7 @@ catch (e) { check(false, `saved file: ${e.stdout}`); }
     v.focus();
   }, order);
   await page.keyboard.type('second order');
-  await page.waitForTimeout(600);
+  await settled(page);
   f = await shown();
   check(f.Order === 'second order' && f.OrderAgain === 'second order', `typing changes every control bound to the node (${JSON.stringify(f)})`);
   check((await headerText()).includes('Header order: second order'), `... the header's too (${await headerText()})`);

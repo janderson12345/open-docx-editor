@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { settled } from './browser.mjs';
 
 const kill = setTimeout(() => { console.log('timeout'); process.exit(2); }, 120000);
 const root = path.resolve('demo');
@@ -22,7 +23,7 @@ let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) failed++; };
 await page.goto(`http://localhost:${server.address().port}/`);
 await page.waitForSelector('.odx-content p');
-await page.waitForTimeout(1000);
+await settled(page);
 
 // A run in a font nothing has: reported, with no substitute; a known font isn't.
 await page.click('.odx-content p');

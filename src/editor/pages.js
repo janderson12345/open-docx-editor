@@ -2902,7 +2902,18 @@ export function createPages(view, session, { sheet, scope }) {
   const wrapStep = () => applyWrapBoth(view, pushesKnown ? layer : null, pushState);
   // (Every pass, early ones too: a drawing placed on its page by a pass that went on to stop early had kept the cut of
   // where it was before.)
-  function layout() { return unzoomed(() => { const r = layoutPass(); quiet(clipToSheets); return r; }); }
+  function layout() { const r = unzoomed(() => { const r = layoutPass(); quiet(clipToSheets); return r; }); announceSettled(); return r; }
+  // An 'odx-settled' event (bubbling from the sheet to the host's container) once a pass leaves nothing pending: no pass
+  // asked for, no font the text asked for still loading, a long document laid out in full rather than from estimates.
+  // Once per settling: a change, a font or a resize that lays the pages out again sends it again when they settle.
+  // (What a host or a test waits for instead of a fixed time: the pages as they will stay until something changes.)
+  let settledSent = false;
+  function announceSettled() {
+    if (settledSent || destroyed || printing || !passed || frame || timer || sheet.classList.contains('odx-large')) return;
+    if (document.fonts?.status === 'loading') return; // (its loadingdone lays the pages out again: onFonts)
+    settledSent = true;
+    sheet.dispatchEvent(new CustomEvent('odx-settled', { bubbles: true, detail: { pages } }));
+  }
   function layoutPass() {
     lastPass = performance.now();
     lineSplits = splitsNow();
@@ -3916,11 +3927,13 @@ export function createPages(view, session, { sheet, scope }) {
   }
 
   const schedule = () => {
+    settledSent = false;
     if (!frame) frame = requestAnimationFrame(layout);
   };
   // While typing, wait for a pause so pagination never slows keystrokes down.
   const scheduleIdle = () => {
     clearTimeout(timer);
+    settledSent = false;
     timer = setTimeout(() => { timer = 0; schedule(); }, 250);
   };
   // Re-run when anything changes size (fonts and images loading, window resizes).

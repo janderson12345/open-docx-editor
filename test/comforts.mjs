@@ -2,7 +2,7 @@
 // off), Find with patterns (a regular expression, $1 in its replacement, an invalid one reported), and drafts (unsaved
 // changes kept in the browser, offered back on opening the file again: Restore and Discard).
 import { chromium } from 'playwright';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { blankDocxBytes } from '../src/ooxml/template.js';
 
@@ -19,7 +19,7 @@ const url = `http://localhost:${server.address().port}/`;
 const open = async (f) => {
   await page.setInputFiles('input[type=file]', `test/fixtures/${f}`);
   await page.waitForFunction((n) => window.odx?.fileName === n, f);
-  await page.waitForTimeout(1200);
+  await settled(page);
 };
 const firstPara = () => page.evaluate(() => window.odx.view.state.doc.firstChild.textContent);
 await page.goto(url);
@@ -32,7 +32,7 @@ await page.click('.odx-content p >> nth=0');
 // could still be settling and the keys went to its old first paragraph. Tried again until it's so.)
 const emptyFirst = () => page.evaluate(() => window.odx.view.state.doc.firstChild.textContent === '' && window.odx.view.state.selection.from === 1);
 for (let i = 0; i < 4 && !(await emptyFirst()); i++) {
-  if (i) await page.waitForTimeout(1000);
+  if (i) await settled(page);
   await page.keyboard.press('Control+Home');
   if (!(await page.evaluate(() => window.odx.view.state.doc.firstChild.textContent === ''))) await page.keyboard.press('Enter');
   await page.keyboard.press('Control+Home');
@@ -79,11 +79,11 @@ await open('rich.docx');
 check(await page.waitForSelector('.odx-draftnote', { timeout: 8000 }).then(() => true, () => false), 'the drafts notice appears');
 check(await page.isVisible('.odx-draftnote') && /rich\.docx/.test(await page.textContent('.odx-draftnote')), 'opening the file again offers its unsaved changes');
 await page.click('.odx-draftnote button:has-text("Restore")');
-await page.waitForTimeout(800);
+await settled(page);
 check((await page.evaluate(() => window.odx.view.state.doc.textContent)).includes('DRAFTKEPT') && await page.evaluate(() => window.odx.dirty), 'Restore brings them back, still unsaved');
 check(!(await page.isVisible('.odx-draftnote')), 'and the notice goes');
 await page.evaluate(() => window.odx.markSaved());
-await page.waitForTimeout(300);
+await settled(page);
 check(await page.evaluate(() => window.odx.draft()) === null, 'saving clears the draft');
 // Discard.
 await page.click('.odx-content p >> nth=0');
@@ -95,7 +95,7 @@ await page.waitForSelector('.odx-content p');
 await open('rich.docx');
 check(await page.waitForSelector('.odx-draftnote', { timeout: 8000 }).then(() => true, () => false), 'the drafts notice appears');
 await page.click('.odx-draftnote button:has-text("Discard")');
-await page.waitForTimeout(300);
+await settled(page);
 check(await page.evaluate(() => window.odx.draft()) === null && !(await page.evaluate(() => window.odx.view.state.doc.textContent)).includes('AGAIN'), 'Discard forgets them');
 
 // Accept All on many changes (past 200 paragraphs changed, the paragraphs' styles and the text spans are made again in
@@ -109,11 +109,11 @@ check(await page.evaluate(() => window.odx.draft()) === null && !(await page.eva
   files[main] = strToU8(strFromU8(files[main]).replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body>${body}$1`));
   await page.setInputFiles('input[type=file]', { name: 'many-changes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from(zipSync(files)) });
   await page.waitForFunction(() => window.odx?.fileName === 'many-changes.docx');
-  await page.waitForTimeout(1500);
+  await settled(page);
   await page.click('.odx-rtab:text-is("Review")');
   await page.click('button[title^="Accept"]');
   await page.click('.odx-pop >> text=Accept all changes');
-  await page.waitForTimeout(800);
+  await settled(page);
   const after = await page.evaluate(() => {
     const doc = window.odx.view.state.doc;
     let texts = 0;
@@ -127,7 +127,7 @@ check(await page.evaluate(() => window.odx.draft()) === null && !(await page.eva
   check(after.texts === 0 && after.spanned > 0, `every run is in its text span after it (${after.texts} loose)`);
   await page.click('.odx-content p >> nth=0');
   await page.keyboard.press('Control+z');
-  await page.waitForTimeout(500);
+  await settled(page);
   check(await page.evaluate(() => window.odx.view.state.doc.firstChild.textContent) === 'Kept 0 added goneend', 'one Undo brings every change back');
 }
 

@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { unzipSync, strFromU8 } from 'fflate';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 
 const { server } = serveDemo();
 const launch = launchOptions();
@@ -19,7 +19,7 @@ await page.goto(`http://localhost:${server.address().port}/`);
 await page.waitForSelector('.odx-content p');
 await page.setInputFiles('input[type=file]', 'test/fixtures/textbox.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'textbox.docx');
-await page.waitForTimeout(800);
+await settled(page);
 // The two boxes' nodes: positions, sizes and XML, in document order.
 const boxes = () => page.evaluate(() => {
   const out = [];
@@ -39,7 +39,7 @@ await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
 await page.mouse.down();
 await page.mouse.move(hb.x + 120, hb.y + hb.height / 2, { steps: 5 });
 await page.mouse.up();
-await page.waitForTimeout(400);
+await settled(page);
 let [inline1] = await boxes();
 check(Math.abs(inline1.w - (inline0.w + 120 - hb.width / 2)) < 6 && inline1.h === inline0.h, `the handle drag makes it wider (${inline0.w} -> ${inline1.w})`);
 const cx = (xml) => [...xml.matchAll(/<wp:extent cx="(\d+)"|<a:ext cx="(\d+)"/g)].map((m) => Number(m[1] || m[2]));
@@ -49,14 +49,14 @@ check(inline1.src !== inline0.src, 'it is drawn again (its text wrapped to the w
 
 // 2. Drag the floating box by its body.
 await imgs.nth(1).click();
-await page.waitForTimeout(200);
+await settled(page);
 const fb = await imgs.nth(1).boundingBox();
 const before = fb;
 await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
 await page.mouse.down();
 await page.mouse.move(fb.x + fb.width / 2 - 60, fb.y + fb.height / 2 + 40, { steps: 6 });
 await page.mouse.up();
-await page.waitForTimeout(600);
+await settled(page);
 let [, float1] = await boxes();
 check(Math.abs(off(float1.xml, 'H') - (off(float0.xml, 'H') - 60 * 9525)) < 9525 * 2 && Math.abs(off(float1.xml, 'V') - (off(float0.xml, 'V') + 40 * 9525)) < 9525 * 2, 'dragging moves its offsets');
 const after = await imgs.nth(1).boundingBox();
@@ -76,26 +76,26 @@ check(await page.evaluate(() => window.odx.view.state.selection.node?.type.name 
 // over it).
 const fb2 = await imgs.nth(1).boundingBox();
 await page.mouse.click(fb2.x + fb2.width / 2, fb2.y + fb2.height / 2, { button: 'right' });
-await page.waitForTimeout(300);
+await settled(page);
 check(await page.evaluate(() => { const m = document.querySelector('.odx-ctx'); return !!m && !m.hidden; }), 'a right-click on it opens the menu');
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.odx.view.focus());
 await page.mouse.dblclick(fb2.x + fb2.width / 2, fb2.y + fb2.height / 2);
-await page.waitForTimeout(400);
+await settled(page);
 check(!!(await page.$('.odx-hfedit-content')), 'a double-click on it edits its text');
 await page.keyboard.press('Escape');
-await page.waitForTimeout(300);
+await settled(page);
 await page.mouse.click(fb2.x + fb2.width / 2, fb2.y + fb2.height / 2); // (through the move overlay, as a person clicks)
 await page.keyboard.press('Escape');
 check(await page.evaluate(() => !window.odx.view.state.selection.node && window.odx.view.state.selection.empty), 'Esc goes back to the text');
 
 // 4. Undo all of it, step by step, then redo; save.
 for (let i = 0; i < 6; i++) await page.keyboard.press('Control+z');
-await page.waitForTimeout(300);
+await settled(page);
 const undone = await boxes();
 check(undone[0].w === inline0.w && off(undone[1].xml, 'H') === off(float0.xml, 'H'), 'undo puts both back');
 for (let i = 0; i < 6; i++) await page.keyboard.press('Control+y');
-await page.waitForTimeout(300);
+await settled(page);
 const redone = await boxes();
 check(redone[1].w === float3.w && off(redone[1].xml, 'V') === off(float3.xml, 'V'), 'redo the moves and sizes');
 const bytes = await page.evaluate(async () => Array.from(await window.odx.save()));
@@ -126,7 +126,7 @@ const openIn = async (file) => {
   await fresh.setInputFiles('input[type=file]', file);
   await fresh.waitForFunction(() => window.odx?.fileName === 'smartart.docx' && window.odx.view.state.doc.textContent.length > 0);
   await fresh.evaluate(() => { window.__opened = window.odx.view.state.doc; });
-  await fresh.waitForTimeout(3000);
+  await settled(fresh);
 };
 await openIn('test/fixtures/smartart.docx');
 const first = await pictures();
@@ -136,7 +136,7 @@ const quiet = await fresh.evaluate(() => {
   return { same: st.doc === window.__opened, dirty: window.odx.dirty, undo: history ? history.done.eventCount : 0 };
 });
 await fresh.evaluate(() => window.odx.newDocument());
-await fresh.waitForTimeout(300);
+await settled(fresh);
 await openIn('test/fixtures/smartart.docx');
 const again = await pictures();
 check(first.length > 0 && first.length === again.length, `smartart.docx: ${first.length} boxes with text`);
@@ -156,7 +156,7 @@ await ob.goto(`http://localhost:${server.address().port}/`);
 await ob.waitForSelector('.odx-content p');
 await ob.setInputFiles('input[type=file]', 'test/fixtures/shapeclip-word.docx');
 await ob.waitForFunction(() => window.odx?.fileName === 'shapeclip-word.docx');
-await ob.waitForTimeout(1500);
+await settled(ob);
 const outlined = () => ob.evaluate(() => {
   let pos = null;
   window.odx.view.state.doc.descendants((n, p) => { if (pos == null && n.type.name === 'image' && /8pt outline/.test(n.attrs.xml)) pos = p; });
@@ -183,7 +183,7 @@ const drawn = await ob.evaluate((pos) => {
 }, boxPos);
 await ob.mouse.dblclick(drawn.img.x + drawn.img.w / 2, drawn.img.y + drawn.img.h / 2);
 await ob.waitForSelector('.odx-txbxedit .ProseMirror');
-await ob.waitForTimeout(300);
+await settled(ob);
 const edited = await ob.evaluate(() => {
   const pm = document.querySelector('.odx-txbxedit .ProseMirror');
   const walk = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });

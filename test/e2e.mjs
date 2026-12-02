@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import mammoth from 'mammoth';
 import { unzipSync, strFromU8 } from 'fflate';
-import { launchOptions } from './browser.mjs';
+import { launchOptions, settled } from './browser.mjs';
 
 const root = path.resolve('demo');
 const outDir = process.argv[2] || 'test/out';
@@ -106,11 +106,11 @@ const docXml = async () => {
 await page.click('.odx-rtab:text-is("Layout")');
 await page.click('button[title="Orientation"]');
 await page.click('.odx-pop .odx-item:has-text("Landscape")');
-await page.waitForTimeout(1500);
+await settled(page);
 await page.click('.odx-rtab:text-is("Layout")');
 await page.click('button[title="Columns"]');
 await page.click('.odx-pop .odx-item:has-text("Two")');
-await page.waitForTimeout(1500);
+await settled(page);
 const sheet = await page.evaluate(() => { const r = document.querySelector('.odx-sheet').getBoundingClientRect(); return { w: r.width, h: r.height }; });
 const xml = await docXml();
 const setupOk = sheet.w > sheet.h && xml.includes('w:orient="landscape"') && xml.includes('w:num="2"');

@@ -45,6 +45,21 @@ export function createFindBar(getView, withView) {
     // Which match it went to, and where (said by screen readers each time: the status's text changes).
     const at = n ? findPosition() : null;
     findInfo.textContent = n == null ? '' : at ? `${at.index} of ${n}${at.part ? `, ${at.part}` : ''}` : n ? `${n} result${n === 1 ? '' : 's'}` : 'No results';
+    if (n != null) shown({ index: at?.index ?? 0, total: n || 0, part: at?.part ?? '' });
+  };
+  // An 'odx-find' event (bubbling to the host's container) once the match is on screen: after the keys are back in the
+  // find bar, and for a match in a comment once the comment's box has it selected (the box opens on a later tick).
+  // (What a host or a test waits for, rather than a fixed time.)
+  const shown = (detail) => {
+    let sent = false, wait = 0;
+    const send = () => { if (sent) return; sent = true; clearTimeout(wait); document.removeEventListener('select', onSelect, true); findBar.dispatchEvent(new CustomEvent('odx-find', { bubbles: true, detail })); };
+    const selected = () => [...document.querySelectorAll('.odx-markup textarea')].some((t) => t.selectionEnd > t.selectionStart);
+    const onSelect = () => { if (selected()) setTimeout(send, 0); };
+    setTimeout(() => setTimeout(() => {
+      if (detail.part !== 'in a comment' || selected()) { send(); return; }
+      document.addEventListener('select', onSelect, true);
+      wait = setTimeout(send, 2000); // (sent anyway: a box redrawn without its selection)
+    }, 0), 0);
   };
   const replRow = el('span', { class: 'odx-replrow' }, replBox,
     el('button', { type: 'button', onmousedown: fdo((v) => replaceOneAll(v, findBox.value, replBox.value, fOpts())) }, 'Replace'),

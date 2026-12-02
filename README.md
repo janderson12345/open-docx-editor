@@ -380,6 +380,17 @@ const editor = mountDocxEditor(el, { pdf: exportPdf, onSavePdf: (bytes, name) =>
 const bytes = await editor.exportPdf(); // or editor.downloadPdf()
 ```
 
+Export and Print wait for the pages to settle first. To measure or capture the pages yourself, wait the same way:
+`await editor.whenSettled()` resolves once the fonts the text asked for have loaded and no layout is pending. The
+container also gets an `odx-settled` event (`detail.pages`, the page count) each time the pages settle after a change,
+and an `odx-find` event (`detail: { index, total, part }`) each time Find shows a match.
+
+```js
+await editor.open(file);
+await editor.whenSettled();
+el.addEventListener('odx-settled', (e) => console.log(`${e.detail.pages} pages`));
+```
+
 ## Co-editing
 
 `open-docx-editor/collab` edits the document together in real time over Yjs: the body through y-prosemirror, comments,

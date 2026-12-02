@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { unzipSync, strFromU8 } from 'fflate';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 
 const { server } = serveDemo();
 const launch = launchOptions();
@@ -19,7 +19,7 @@ await page.goto(`http://localhost:${server.address().port}/`);
 await page.waitForSelector('.odx-content p');
 await page.setInputFiles('input[type=file]', 'test/fixtures/chart.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'chart.docx');
-await page.waitForTimeout(800);
+await settled(page);
 const img = page.locator('.odx-content img[src^="data:image/svg"]').first();
 const src = async () => decodeURIComponent((await img.getAttribute('src')) || '');
 check((await src()).includes('Sales'), 'the chart is drawn with its title');
@@ -54,17 +54,17 @@ await page.keyboard.press('Control+a');
 await page.keyboard.type('2027');
 await page.fill('[aria-label="2027, East"]', '7');
 await page.getByRole('button', { name: 'Apply' }).click();
-await page.waitForTimeout(500);
+await settled(page);
 check(!(await page.$('.odx-chartdlg')), 'Apply closes the dialog');
 check(await page.evaluate(() => !!document.activeElement.closest('.odx-content')), 'focus goes back to the document');
 const after = await src();
 check(after.includes('Sales by region') && after.includes('East') && after.includes('2027'), 'the chart is drawn again with the new title, category and series');
 
 await page.keyboard.press('Control+z');
-await page.waitForTimeout(300);
+await settled(page);
 check((await src()).includes('>Sales<') && !(await src()).includes('Sales by region'), 'undo brings the old chart back');
 await page.keyboard.press('Control+y');
-await page.waitForTimeout(300);
+await settled(page);
 check((await src()).includes('Sales by region'), 'redo the edit');
 
 // Enter on the selected chart opens the dialog; Esc closes it without changing anything.

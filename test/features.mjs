@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 
 const { server } = serveDemo();
 const launch = launchOptions();
@@ -21,7 +21,7 @@ await page.waitForSelector('.odx-content p');
 const open = async (f) => {
   await page.setInputFiles('input[type=file]', `test/fixtures/${f}`);
   await page.waitForFunction((n) => window.odx?.fileName === n, f);
-  await page.waitForTimeout(1200);
+  await settled(page);
 };
 
 await open('numbering-legal.docx');
@@ -33,12 +33,12 @@ check(/^url\("data:image\/svg\+xml/.test(pic || ''), 'a picture bullet shows its
 // Bold typed at the end of a list item carries on into the next item made with Enter, as in Word.
 await page.click('.odx-content p.odx-li');
 await page.keyboard.press('End');
-await page.waitForTimeout(100); // (the caret move End makes reaches the editor as a selection change, after the key)
+await settled(page); // (the caret move End makes reaches the editor as a selection change, after the key)
 await page.keyboard.press('Control+b');
 await page.keyboard.type(' more');
 await page.keyboard.press('Enter');
 await page.keyboard.type('carried');
-await page.waitForTimeout(300);
+await settled(page);
 const carried = await page.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.odx-content'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.textContent === 'carried') return getComputedStyle(n.parentElement).fontWeight; return 'missing'; });
 check(carried === '700', `bold carries into the list item Enter makes (${carried})`);
 
@@ -161,7 +161,7 @@ check(f1[0] && f1[0].parts.length === 1 && f1[0].parts[0].ids.join() === '1,2,3'
 await open('footnotes-columns-tall.docx');
 // (Its band is worked out over a few layout passes: until the first page's separator is above the middle.)
 await page.waitForFunction(() => { const s = document.querySelector('.odx-sheets > .odx-sheet'); const sep = s?.querySelector('.odx-note-sep'); return sep && sep.getBoundingClientRect().top - s.getBoundingClientRect().top < s.getBoundingClientRect().height / 2; }, null, { timeout: 8000 }).catch(() => {});
-await page.waitForTimeout(500);
+await settled(page);
 const ft = (await page.evaluate(() => [...document.querySelectorAll('.odx-sheets > .odx-sheet')].slice(0, 2).map((s) => [...s.querySelectorAll('.odx-note-band > div')].map((c) => [...c.querySelectorAll('.odx-note')].map((n) => n.dataset.id)))));
 const ftp = await page.evaluate(() => {
   const sh = document.querySelector('.odx-sheets > .odx-sheet');
@@ -239,11 +239,11 @@ const endPage = () => page.evaluate(() => {
   return { sheets: ss.length, sep: [Math.round(sep.left - sr.left), Math.round(sep.right - sr.left), Math.round(sep.top - sr.top)], cols, text: [...document.querySelectorAll('.odx-content > p')].filter((p) => p.getBoundingClientRect().top > sr.top).length };
 });
 await open('endnotes-columns-rtl.docx');
-await page.waitForTimeout(1500);
+await settled(page);
 const er = await endPage();
 check(er && er.sheets === 3 && er.text === 0 && er.cols[0]?.x === 96 && er.cols[0].ids[0] === '1' && er.sep[0] === 528 && er.sep[2] < 120, `endnotes on a page of their own: at its top, left to right, the separator at the right (${JSON.stringify(er)})`);
 await open('endnotes-columns-long-rtl.docx');
-await page.waitForTimeout(1500);
+await settled(page);
 const el = await endPage();
 check(el && el.sheets === 3 && el.text === 0 && el.cols[0]?.x === 96 && el.sep[0] === 96 && el.sep[1] === 384 && el.sep[2] < 120, `endnotes going on onto a page of their own: a continuation separator a column wide over the left column (${JSON.stringify(el)})`);
 // Odd- and even-page section breaks (parityPage): page 2 left blank, the second section on page 3, the third on 4.
@@ -335,9 +335,9 @@ await page.evaluate(() => { const s = document.querySelector('.odx-tracksel'); s
 await page.click('.odx-content > p');
 await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.odx-content > p')); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); });
 const cdp = await page.context().newCDPSession(page);
-for (const s of ['z', 'zh', 'zhong']) { await cdp.send('Input.imeSetComposition', { text: s, selectionStart: s.length, selectionEnd: s.length }); await page.waitForTimeout(60); }
+for (const s of ['z', 'zh', 'zhong']) { await cdp.send('Input.imeSetComposition', { text: s, selectionStart: s.length, selectionEnd: s.length }); await settled(page); }
 await cdp.send('Input.insertText', { text: '中文' });
-await page.waitForTimeout(400);
+await settled(page);
 const ime = await page.evaluate(() => ({ text: document.querySelector('.odx-content > p').textContent, ins: [...document.querySelectorAll('.odx-content ins.odx-ins')].map((e) => e.textContent).join('|') }));
 check(ime.text.endsWith('中文') && !/z/.test(ime.text.slice(-8)) && ime.ins === '中文', `IME input with Track Changes on is one tracked insertion (${JSON.stringify(ime)})`);
 await page.evaluate(() => { const s = document.querySelector('.odx-tracksel'); s.value = 'off'; s.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -390,7 +390,7 @@ const tiffs = await page.evaluate(() => [...document.querySelectorAll('.odx-cont
 check(tiffs.length === 3 && tiffs.every(Boolean), `TIFF pictures (uncompressed, LZW, fax) are shown (${tiffs.length})`);
 
 // Restrict Editing, as Word enforces it.
-const typeAt = async (text, keys) => { await page.click(`.odx-content p:has-text("${text}")`); await page.keyboard.press('End'); await page.keyboard.type(keys); await page.waitForTimeout(150); };
+const typeAt = async (text, keys) => { await page.click(`.odx-content p:has-text("${text}")`); await page.keyboard.press('End'); await page.keyboard.type(keys); await settled(page); };
 const note = () => page.evaluate(() => document.querySelector('.odx-protectnote span')?.textContent || '');
 await open('protect-readonly.docx');
 check(/can only be read/.test(await note()), 'a document protected read-only says so above the ribbon');
@@ -404,7 +404,7 @@ await page.keyboard.press('Tab');
 check(await page.evaluate(() => !document.activeElement.classList.contains('odx-content')), 'read-only: Tab leaves the document');
 await page.click('.odx-content .odx-perm');
 await page.keyboard.type('YY');
-await page.waitForTimeout(150);
+await settled(page);
 check((await bodyText()).includes('YY'), 'read-only: the part everyone may edit can be typed in');
 check(await page.evaluate(() => window.odx.view.odx.session.comments.length === 0 && (document.querySelector('.odx-content p').click(), true)), 'no comments yet');
 await page.keyboard.press('Control+Alt+m');
@@ -413,7 +413,7 @@ check(await page.evaluate(() => window.odx.view.odx.session.comments.length === 
 check(await page.evaluate(async () => { await window.odx.unprotect(); await window.odx.protect({ edit: 'comments', password: 'pw' }); return window.odx.protection.edit === 'comments' && window.odx.protection.password; }), 'Restrict Editing: protected for comments with a password');
 await typeAt('This paragraph is locked too.', 'ZZ');
 await page.keyboard.press('Control+Alt+m');
-await page.waitForTimeout(200);
+await settled(page);
 check(!(await bodyText()).includes('ZZ') && (await page.evaluate(() => window.odx.view.odx.session.comments.length)) === 1, 'comments only: no typing, but a comment is added');
 check(await page.evaluate(async () => !(await window.odx.unprotect('wrong')) && window.odx.protection.enforced && (await window.odx.unprotect('pw')) && !window.odx.protection.enforced), 'Stop Protection needs the password');
 // Tracked changes only: every edit tracked, Track Changes can't be turned off, nothing accepted.
@@ -421,7 +421,7 @@ await page.evaluate(() => window.odx.protect({ edit: 'trackedChanges' }));
 await typeAt('This paragraph is locked.', 'TT');
 const tracked = await page.evaluate(() => [...document.querySelectorAll('.odx-content ins.odx-ins')].map((e) => e.textContent).join(''));
 await page.evaluate(() => { const t = document.querySelector('.odx-tracksel'); t.value = 'off'; t.dispatchEvent(new Event('change')); });
-await page.waitForTimeout(150);
+await settled(page);
 const stillOn = await page.evaluate(() => document.querySelector('.odx-tracksel').value);
 await page.evaluate(() => window.odx.view.focus());
 check(tracked.includes('TT') && stillOn === 'on', `tracked changes only: typing is tracked and Track Changes stays on (${tracked}, ${stillOn})`);
@@ -440,7 +440,7 @@ check(styleNames.includes('Heading 1') && !styleNames.includes('Heading 2'), 'li
 await page.click('.odx-content p:has-text("Some text")');
 await page.keyboard.press('Control+a');
 await page.keyboard.press('Control+b');
-await page.waitForTimeout(150);
+await settled(page);
 await page.keyboard.press('Control+Home');
 check(await page.evaluate(() => !document.querySelector('.odx-content strong, .odx-content b')), 'limited formatting: no direct formatting (Ctrl+B does nothing)');
 await typeAt('Some text', ' More.');
@@ -471,24 +471,18 @@ check(toc.some((x) => x.startsLine), 'TOC: a title with no room left takes its t
 // and footer, a footnote and an endnote, opening each part with its match selected; Replace All changes them all.
 await open('find-all.docx');
 await page.click('.odx-content p');
-await page.keyboard.press('Control+Home');
+await page.evaluate(() => { const v = window.odx.view; v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.atStart(v.state.doc))); }); // (the caret at the start: Ctrl+Home just after an open didn't always land, see TODO.md)
 await page.keyboard.press('Control+f');
 await page.fill('.odx-findbar input[aria-label="Find"]', 'apple');
 const visits = [];
 const findSaid = []; // (what the find bar says at each, for screen readers: which match, and where)
 for (let i = 0; i < 9; i++) {
-  const before = await page.textContent('.odx-findinfo');
+  // (The editor's odx-find event: sent once the match is shown, a comment's once its box has it selected. A fixed 250ms
+  // had read the comment's box before its selection, once, on a loaded Linux run.)
+  const found = page.evaluate(() => new Promise((r) => document.addEventListener('odx-find', (e) => r(e.detail), { once: true })));
   await page.press('.odx-findbar input[aria-label="Find"]', 'Enter');
-  // (Until the bar has moved on, and a comment's box has the match selected: a fixed 250ms read the comment's box
-  // before its selection, once, on a loaded Linux run.)
-  await page.waitForFunction((prev) => {
-    const t = document.querySelector('.odx-findinfo')?.textContent || '';
-    if (t === prev) return false;
-    if (!/in a comment/.test(t)) return true;
-    const ta = document.querySelector('.odx-markup textarea[data-odx-box^="e"]');
-    return !!ta && ta.selectionEnd > ta.selectionStart;
-  }, before, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(250);
+  await found;
+  await settled(page);
   findSaid.push(await page.textContent('.odx-findinfo'));
   findSaid[findSaid.length - 1] += await page.evaluate(() => (document.activeElement?.getAttribute('aria-label') === 'Find' ? '' : ' (focus left the find box)'));
   visits.push(await page.evaluate(() => {
@@ -570,10 +564,10 @@ await open('original.docx');
 const shown = () => page.evaluate(() => [...document.querySelectorAll('.odx-content > p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean));
 await page.click('.odx-rtab:text-is("Review")');
 await page.selectOption('.odx-markupsel', 'original');
-await page.waitForTimeout(400);
+await settled(page);
 const orig = await shown();
 await page.selectOption('.odx-markupsel', 'none');
-await page.waitForTimeout(400);
+await settled(page);
 const final = await shown();
 await page.selectOption('.odx-markupsel', 'simple');
 await page.click('.odx-rtab:text-is("Home")');
@@ -617,7 +611,7 @@ const wrapTo = async (name) => {
   await page.click('.odx-rtab:text-is("Layout")');
   await page.click('button[title^="Wrap Text"]');
   await page.click(`.odx-item:has-text("${name}")`);
-  await page.waitForTimeout(400);
+  await settled(page);
   const look = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('img[alt="A blue box"]')); return `${cs.float}/${cs.position}/${cs.zIndex}`; });
   const saved = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
   const at = saved.indexOf('name="blue box"');
@@ -657,7 +651,7 @@ const setup = async (vals, all) => {
   await page.selectOption('.odx-pagesetup [aria-label="Apply to"]', all ? 'all' : 'section');
   await page.click('.odx-pagesetup button:has-text("OK")');
   await page.waitForFunction(() => window.odx?.fileName === 'page-setup.docx');
-  await page.waitForTimeout(800);
+  await settled(page);
 };
 await setup({ 'Left (inches)': '1.5', Orientation: 'landscape', 'Paper size': 'A4' }, false);
 const one = await sectsSaved();
@@ -681,7 +675,7 @@ await page.click('.odx-content p');
 await page.keyboard.press('Control+f');
 await page.fill('.odx-findbar input[aria-label="Find"]', 'task orders');
 await page.press('.odx-findbar input[aria-label="Find"]', 'Enter');
-await page.waitForTimeout(300);
+await settled(page);
 check((await page.textContent('.odx-findinfo')) === '1 of 1', 'Find finds imported text');
 await page.keyboard.press('Escape');
 
@@ -692,7 +686,7 @@ const tableTops = () => page.evaluate(() => [...document.querySelectorAll('.odx-
 const tops0 = await tableTops();
 for (const at of ['A. SCOPE', 'B. MILESTONES', 'A. SCOPE', 'C. APPROACH']) {
   await page.click(`.odx-content td:has-text("${at}")`);
-  await page.waitForTimeout(300);
+  await settled(page);
 }
 const tops1 = await tableTops();
 check(tops0 === tops1 && new Set(tops0.split(' ')).size === 3, `tables after page breaks keep their places after clicks (${tops0} -> ${tops1})`);
@@ -814,17 +808,17 @@ const typeIme = async (text) => {
   await cdp.send('Input.imeSetComposition', { text: text.slice(0, 1), selectionStart: 1, selectionEnd: 1 });
   await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
   await cdp.send('Input.insertText', { text });
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(150); // (the editor takes a composition's text 80ms after it ends: editor.js imeDone)
 };
 await open('find-all.docx');
 await page.click('.odx-content p');
-await page.keyboard.press('Control+Home');
+await page.evaluate(() => { const v = window.odx.view; v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.atStart(v.state.doc))); }); // (the caret at the start: Ctrl+Home just after an open didn't always land, see TODO.md)
 await page.keyboard.press('Control+f');
 await page.fill('.odx-findbar input[aria-label="Find"]', 'apple');
 const imeParts = [];
 for (let i = 0; i < 7; i++) {
   await page.press('.odx-findbar input[aria-label="Find"]', 'Enter');
-  await page.waitForTimeout(250);
+  await settled(page);
   if (i === 1) continue; // (the body's second apple)
   const v = await page.evaluate(() => { const v = window.odx.view.odx.hfView || window.odx.view; v.focus(); const { to } = v.state.selection; v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.near(v.state.doc.resolve(to)))); return true; });
   void v;
@@ -848,14 +842,14 @@ await page.evaluate(() => { const t = document.querySelector('.odx-tracksel'); t
 await page.evaluate(() => window.odx.view.focus());
 for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace');
 await page.keyboard.type('beta');
-await page.waitForTimeout(150);
+await settled(page);
 const order = await page.evaluate(() => { const p = window.odx.view.state.doc.firstChild; let out = ''; p.forEach((n) => { if (n.isText) out += n.marks.some((m) => m.type.name === 'del') ? `[-${n.text}]` : n.marks.some((m) => m.type.name === 'ins') ? `[+${n.text}]` : ''; }); return out; });
 check(/\[\+beta\]\[-alpha\]$/.test(order), `a word deleted letter by letter and typed over reads in order (${order})`);
 const insBefore = await page.evaluate(() => document.querySelectorAll('.odx-content ins.odx-ins').length);
-await page.waitForTimeout(700); // (a new undo step, not the typing before)
+await page.waitForTimeout(700); // (a pause past the history's half second: a new undo step, not the typing before)
 await page.keyboard.type('X');
 await page.keyboard.press('Control+z');
-await page.waitForTimeout(150);
+await settled(page);
 check(await page.evaluate((n) => document.querySelectorAll('.odx-content ins.odx-ins').length === n && !window.odx.view.state.doc.textContent.includes('betaX'), insBefore), 'undoing tracked typing takes its insertion away');
 const cellOk = await page.evaluate(async () => {
   const v = window.odx.view;
@@ -887,7 +881,7 @@ await page.keyboard.type('T');
 await page.keyboard.press('Enter');
 await page.keyboard.type('N');
 await page.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'P'); window.odx.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
-await page.waitForTimeout(150);
+await settled(page);
 const permText = await page.evaluate(() => { const d = window.odx.view.state.doc; return d.textBetween(0, d.content.size, '\n', (n) => (n.type.name === 'tab' ? '\t' : '')); });
 check(/edit\tT\nNP this/.test(permText), `Tab, Enter and paste inside an editable part of a protected document (${JSON.stringify(permText.slice(0, 80))})`);
 
@@ -898,7 +892,7 @@ const zoomSnap = () => page.evaluate(() => { const v = window.odx.view; const sh
 const z100 = await zoomSnap();
 const pdf100 = await page.evaluate(async () => (await window.odx.exportPdf()).length);
 await page.evaluate(() => window.odx.setZoom(1.5));
-await page.waitForTimeout(1500);
+await settled(page);
 const z150 = await zoomSnap();
 // (Within a pixel, and a thousandth of how far down the page stack it is: zoomed, the browser lays every length out
 // on a grid half again as fine, a 64th of a pixel a line or a paragraph, 2px by the fourth page here.)
@@ -911,7 +905,7 @@ check(await page.evaluate(() => [...document.querySelectorAll('.odx-content > p'
 await page.keyboard.press('Control+z');
 const hdr = await page.evaluate(() => { const r = document.querySelector('.odx-sheet .odx-hf')?.getBoundingClientRect(); return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
 await page.mouse.dblclick(hdr.x, hdr.y);
-await page.waitForTimeout(400);
+await settled(page);
 const hfAt = await page.evaluate(() => { const e = document.querySelector('.odx-hfedit-header'); const h = document.querySelector('.odx-sheet .odx-hf'); return e && h ? Math.round(Math.abs(e.getBoundingClientRect().top - h.getBoundingClientRect().top)) : null; });
 check(hfAt != null && hfAt < 30, `at 150% a double-click on the header edits it in place (${hfAt}px off)`);
 await page.keyboard.press('Escape');
@@ -919,12 +913,12 @@ await page.mouse.move(640, 600);
 await page.keyboard.down('Control');
 await page.mouse.wheel(0, -100);
 await page.keyboard.up('Control');
-await page.waitForTimeout(300);
+await settled(page);
 check(await page.evaluate(() => Math.abs(window.odx.zoom - 1.6) < 1e-6), `Ctrl+wheel zooms in 10% (${await page.evaluate(() => window.odx.zoom)})`);
 const pdf160 = await page.evaluate(async () => (await window.odx.exportPdf()).length);
 check(Math.abs(pdf160 - pdf100) < pdf100 * 0.01 && await page.evaluate(() => window.odx.view.dom.parentElement.style.zoom === '1.6'), `a PDF export at 160% is the 100% one (${pdf100} and ${pdf160} bytes), the zoom kept on screen`);
 await page.evaluate(() => window.odx.setZoom('pageWidth'));
-await page.waitForTimeout(300);
+await settled(page);
 const fit = await page.evaluate(() => { const sh = window.odx.view.dom.parentElement; const c = sh.parentElement; const cs = getComputedStyle(c); return Math.round(c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - sh.getBoundingClientRect().width); });
 check(Math.abs(fit) <= 1, `Page Width fits the page to the window (${fit}px left over)`);
 await page.evaluate(() => window.odx.setZoom(1));
@@ -937,29 +931,31 @@ await page.click('.odx-content p');
 await page.keyboard.press('Control+f');
 await page.fill('.odx-findbar input[aria-label="Find"]', 'comment about');
 await page.press('.odx-findbar input[aria-label="Find"]', 'Enter');
-await page.waitForTimeout(300);
+await settled(page);
 await page.press('.odx-findbar input[aria-label="Find"]', 'Escape');
 await page.click('.odx-content p >> nth=1');
 await page.keyboard.press('End');
 await page.keyboard.type('QQ');
-await page.waitForTimeout(600);
+await settled(page);
 const afterFind = await page.evaluate(() => ({ inDoc: !!document.activeElement?.closest('.odx-content'), box: !!document.querySelector('.odx-markup textarea'), typed: window.odx.view.state.doc.textContent.includes('QQ') }));
 check(afterFind.inDoc && !afterFind.box && afterFind.typed, `Find into a comment, closed: the comment closes and typing stays in the document (${JSON.stringify(afterFind)})`);
 
 // Command search (Alt+Q, cmdsearch.js): every ribbon command by name; Enter runs it, Esc goes back to the document.
 await open('rich.docx');
 await page.click('.odx-content p');
-await page.keyboard.press('Home');
-await page.keyboard.press('Shift+End');
-await page.waitForTimeout(300);
+await page.evaluate(() => { // (the first paragraph selected: Home and Shift+End just after an open didn't always land, see TODO.md)
+  const v = window.odx.view, S = v.state.selection.constructor, $a = S.atStart(v.state.doc).$from;
+  v.dispatch(v.state.tr.setSelection(S.create(v.state.doc, $a.pos, $a.end())));
+});
+await settled(page);
 const boldBefore = await page.evaluate(() => { const v = window.odx.view; const { from, to } = v.state.selection; let b = false; v.state.doc.nodesBetween(from, to, (n) => { if (n.isText && n.marks.some((m) => m.type.name === 'bold')) b = true; }); return { b, sel: to - from }; });
 await page.keyboard.press('Alt+q');
 const csFocused = await page.evaluate(() => document.activeElement?.classList.contains('odx-cmdsearch'));
 await page.keyboard.type('bold');
-await page.waitForTimeout(200);
+await settled(page);
 const csList = await page.evaluate(() => ({ expanded: document.querySelector('.odx-cmdsearch').getAttribute('aria-expanded'), first: document.querySelector('.odx-cmdopt')?.textContent, active: document.querySelector('.odx-cmdsearch').getAttribute('aria-activedescendant') }));
 await page.keyboard.press('Enter');
-await page.waitForTimeout(300);
+await settled(page);
 const csBold = await page.evaluate(() => { const v = window.odx.view; const { from, to } = v.state.selection; let bold = false; v.state.doc.nodesBetween(from, to, (n) => { if (n.isText && n.marks.some((m) => m.type.name === 'bold')) bold = true; }); return { bold, sel: to - from, inDoc: !!document.activeElement?.closest('.odx-content') }; });
 check(csFocused && csList.expanded === 'true' && /^Bold.*Ctrl\+B.*Home/.test(csList.first || '') && !csList.active && boldBefore.sel > 0 && csBold.bold !== boldBefore.b && csBold.inDoc,
   `Alt+Q finds Bold (with its shortcut and tab) and Enter runs it, back in the document (${JSON.stringify({ csFocused, ...csList, before: boldBefore, ...csBold })})`);
@@ -968,30 +964,30 @@ const pagesBefore = await page.evaluate(() => window.odx.view.state.doc.textCont
 await page.keyboard.press('End');
 await page.keyboard.press('Alt+q');
 await page.keyboard.type('page break');
-await page.waitForTimeout(200);
+await settled(page);
 await page.keyboard.press('Enter');
-await page.waitForTimeout(300);
+await settled(page);
 check(await page.evaluate(() => !!document.querySelector('.odx-content .odx-page-break, .odx-content [data-break="page"], .odx-content br.odx-pb')) || await page.evaluate(() => { let n = 0; window.odx.view.state.doc.descendants((x) => { if (x.type.name === 'hard_break' && x.attrs.type === 'page') n++; }); return n > 0; }), 'Alt+Q "page break" inserts one');
 void pagesBefore;
 await page.keyboard.press('Control+z');
 await page.keyboard.press('Alt+q');
 await page.keyboard.type('restrict');
-await page.waitForTimeout(200);
+await settled(page);
 await page.keyboard.press('Enter');
-await page.waitForTimeout(500);
+await settled(page);
 check(await page.evaluate(() => !!document.querySelector('.odx-pop:not([hidden]) .odx-protect')), 'Alt+Q "restrict" opens Restrict Editing');
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.odx.view.focus());
 await page.keyboard.press('Alt+q');
 await page.keyboard.type('zoom in');
-await page.waitForTimeout(200);
+await settled(page);
 await page.keyboard.press('Enter');
-await page.waitForTimeout(300);
+await settled(page);
 check(await page.evaluate(() => window.odx.zoom > 1), `Alt+Q "zoom in" zooms (${await page.evaluate(() => window.odx.zoom)})`);
 await page.evaluate(() => window.odx.setZoom(1));
 await page.keyboard.press('Alt+q');
 await page.keyboard.type('xyzzy');
-await page.waitForTimeout(200);
+await settled(page);
 await page.keyboard.press('Escape');
 check(await page.evaluate(() => !!document.activeElement?.closest('.odx-content') && document.querySelector('.odx-cmdlist').hidden), 'Esc in the command search goes back to the document');
 await page.click('[role=tab]:text-is("Home")');
@@ -1002,7 +998,7 @@ await open('fields.docx');
 await page.click('.odx-content p');
 await page.keyboard.press('Control+Home');
 await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Insert table of contents/.test(x.title || '')); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-await page.waitForTimeout(1500);
+await settled(page);
 const tocStyles = await page.evaluate(async () => {
   const styles = [...new Set([...document.querySelectorAll('.odx-content > p[data-style^="TOC"]')].map((p) => p.dataset.style))];
   const indent = getComputedStyle(document.querySelector('.odx-content > p[data-style="TOC2"]') || document.body).marginLeft;
@@ -1019,7 +1015,7 @@ await open('localised-styles.docx');
 await page.click('.odx-content p');
 await page.keyboard.press('Control+Home');
 await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Insert table of contents/.test(x.title || '')); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-await page.waitForTimeout(1500);
+await settled(page);
 await page.evaluate(() => {
   // (Into a new, empty paragraph at the end.)
   const v = window.odx.view;
@@ -1029,7 +1025,7 @@ await page.evaluate(() => {
   const dt = new DataTransfer(); dt.setData('text/html', '<p>Antes</p><h1>Pegado</h1><p>Mas</p>'); dt.setData('text/plain', 'Antes Pegado Mas');
   window.odx.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
 });
-await page.waitForTimeout(300);
+await settled(page);
 const loc = await page.evaluate(() => ({
   toc: [...new Set([...document.querySelectorAll('.odx-content > p[data-style^="T"]')].map((p) => p.dataset.style))].sort().join(','),
   pasted: [...document.querySelectorAll('.odx-content > p')].find((p) => p.textContent === 'Pegado')?.dataset.style,
@@ -1046,7 +1042,7 @@ const updateToc = async (file) => {
   await page.click('.odx-rtab:text-is("References")');
   await page.click('button[title="Table of contents"]');
   await page.click('.odx-pop .odx-item:has-text("Update table")');
-  await page.waitForTimeout(500);
+  await settled(page);
   return tocEntries();
 };
 const tocEntries = () => page.evaluate(() => {
@@ -1075,10 +1071,10 @@ check(tocT.instr === 'TOC \\t "Section Title,1,Deep Title,3" \\h \\z' && tocT.wo
 // of the document, and the first keys typed went one place, the rest the other.)
 await open('toc-u-only.docx');
 await page.click('.odx-content p >> nth=0');
-await page.waitForTimeout(200);
+await settled(page);
 await page.keyboard.press('End');
 await page.keyboard.type(' typed');
-await page.waitForTimeout(300);
+await settled(page);
 const endTyped = await page.evaluate(() => `${window.odx.view.state.doc.firstChild.textContent}|${window.odx.view.state.doc.lastChild.textContent}`);
 check(endTyped === 'H1 styled1 typed|Body text', `End on a TOC entry and typing: all at the entry's end (${endTyped})`);
 // And End then Home on the next entry: at its start (the browser's Home from the end went to after the entry's tab, or
@@ -1087,7 +1083,7 @@ await page.click('.odx-content > p >> nth=1');
 await page.keyboard.press('End');
 await page.keyboard.press('Home');
 await page.keyboard.type('Z!');
-await page.waitForTimeout(300);
+await settled(page);
 const homeTyped = await page.evaluate(() => `${window.odx.view.state.doc.child(1).textContent}|${window.odx.view.state.doc.textContent.split('Z!').length - 1}`);
 check(homeTyped === 'Z!H2 styled1|1', `End, Home on a TOC entry and typing: all at the entry's start (${homeTyped})`);
 
@@ -1098,7 +1094,7 @@ await page.click('.odx-content p');
 await page.click('.odx-rtab:text-is("Insert")');
 await page.click('button[title="Insert table"]');
 await page.click('.odx-pop .odx-item >> nth=0');
-await page.waitForTimeout(500);
+await settled(page);
 const grid = await page.evaluate(() => {
   const t = document.querySelector('.odx-content table');
   const td = t.querySelector('td');
@@ -1114,7 +1110,7 @@ await open('merge-format.docx');
 await page.locator('.odx-content td p', { hasText: 'A1' }).first().click();
 await page.locator('.odx-content td p', { hasText: 'A3' }).first().click({ modifiers: ['Shift'] });
 await page.evaluate(() => document.querySelector('button[title="Merge cells"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
-await page.waitForTimeout(400);
+await settled(page);
 const merged = await page.evaluate(() => {
   const td = document.querySelector('.odx-content td');
   return { span: td.rowSpan, paras: td.querySelectorAll('p').length, bg: getComputedStyle(td).backgroundColor, va: getComputedStyle(td).verticalAlign, align: getComputedStyle(td.querySelector('p')).textAlign };
@@ -1136,7 +1132,7 @@ const colsDoc = async (sel) => {
   await page.click('button[title="Columns"]');
 };
 const colsSaved = async () => {
-  await page.waitForTimeout(1200);
+  await settled(page);
   const x = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
   return [...x.matchAll(/<w:p\b[\s\S]*?<\/w:p>|<w:sectPr\b[\s\S]*?<\/w:sectPr>(?=<\/w:body>)/g)].map((m) => {
     const t = (m[0].match(/<w:t[^>]*>([^<]*)/g) || []).map((s) => s.replace(/<w:t[^>]*>/, '')).join('').slice(0, 6);
@@ -1198,7 +1194,7 @@ check(hy.onA && !hy.onB && hy.linesA > 1 && hy.linesA <= hy.linesB && !hySaved.i
     window.__probeWatch.observe(document.body, { subtree: true, childList: true });
   });
   await open('track-mixed-table.docx');
-  await page.waitForTimeout(1500);
+  await settled(page);
   const r = await page.evaluate(() => {
     window.__probeWatch.disconnect();
     return { probes: window.__inContent, tracked: document.querySelectorAll('.odx-content ins.odx-ins, .odx-content del.odx-del').length };
@@ -1605,7 +1601,7 @@ for (const [f, want, what] of [['hf-pic-tabs.docx', 110, 'tabs beside header pic
 const hyLines = async (f) => {
   await open(f);
   await page.waitForFunction(() => document.querySelectorAll('.odx-content .odx-shy, .odx-content p.odx-hyph').length > 0, null, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(400);
+  await settled(page);
   return page.evaluate(() => {
     if (document.querySelector('.odx-content p.odx-hyph')) return null;
     const rectAt = (t, i) => { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); return r.getClientRects()[0]; };
@@ -1656,7 +1652,7 @@ check(!hyFree || (hyFree.most > 1 && hyZone.breaks < hyFree.breaks / 3 && hyLimi
     const ffLines = async (f) => {
       await fp.setInputFiles('input[type=file]', `test/fixtures/${f}`);
       await fp.waitForFunction((n) => window.odx?.fileName === n, f);
-      await fp.waitForTimeout(1500);
+      await settled(fp);
       return fp.evaluate(() => {
         const same = (a, b) => Math.abs(a.top - b.top) < a.height / 2;
         let breaks = 0, most = 0;
@@ -1742,7 +1738,7 @@ await open('semibold-bold.docx');
     await fp.waitForSelector('.odx-content p');
     await fp.setInputFiles('input[type=file]', 'test/fixtures/semibold-bold.docx');
     await fp.waitForFunction(() => window.odx?.fileName === 'semibold-bold.docx');
-    await fp.waitForTimeout(2500);
+    await settled(fp);
     const fends = await lineEnds(fp);
     if (!fends) console.log('skip SemiBold with Bold in Firefox (the open-metric-fonts stand-ins did not load, or the lines did not settle)');
     else check(sameAsWord(fends), `SemiBold with Bold in Firefox: lines end as in Word's PDF (${JSON.stringify(fends)})`);
@@ -1805,16 +1801,16 @@ await open('mailmerge.docx');
 await page.evaluate(() => window.odx.setMergeData([{ FirstName: 'Ada', 'Last Name': 'Lovelace', City: 'London', Amount: '1234.5' }, { FirstName: 'Alan', 'Last Name': 'Turing', City: 'Wilmslow', Amount: '7' }]));
 await page.click('.odx-rtab:text-is("Mailings")');
 await page.click('button[title^="Preview results"]');
-await page.waitForTimeout(400);
+await settled(page);
 const firstText = () => page.evaluate(() => document.querySelector('.odx-content p').innerText.trim());
 const pv1 = await firstText();
 await page.click('button[title="Next record"]');
-await page.waitForTimeout(300);
+await settled(page);
 const pv2 = await firstText();
 const pvStatus = await page.evaluate(() => [...document.querySelectorAll('.odx-panel:not([hidden]) .odx-cap')].map((e) => e.textContent).join('|'));
 const pvSaved = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
 await page.click('button[title^="Preview results"]');
-await page.waitForTimeout(300);
+await settled(page);
 const pvOff = await firstText();
 // Insert Merge Field at the end of the first paragraph.
 await page.click('.odx-content p >> nth=0');
@@ -1822,11 +1818,11 @@ await page.keyboard.press('End');
 await page.keyboard.type(' ');
 await page.click('button[title="Insert merge field"]');
 await page.click('.odx-pop .odx-item:has-text("City")');
-await page.waitForTimeout(300);
+await settled(page);
 const inserted = await firstText();
 // A CSV file of recipients.
 await page.setInputFiles('input[accept=".csv,text/csv"]', { name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('FirstName,Last Name,City\r\n"Grace","Hopper, Rear Adm.",Arlington\r\n') });
-await page.waitForTimeout(300);
+await settled(page);
 const csvCount = await page.evaluate(() => window.odx.view.odx.session.merge.records.length);
 const [download] = await Promise.all([
   page.waitForEvent('download', { timeout: 5000 }),
@@ -1841,7 +1837,7 @@ await open('mergeif.docx');
 await page.evaluate(() => window.odx.setMergeData([{ Name: 'Ada', Amount: '150', City: 'New York' }, { Name: 'alan', Amount: '50', City: 'Boston' }]));
 await page.click('.odx-rtab:text-is("Mailings")');
 await page.click('button[title^="Preview results"]');
-await page.waitForTimeout(500);
+await settled(page);
 const ifShown = () => page.evaluate(() => ({
   lines: [...document.querySelectorAll('.odx-content p')].slice(0, 2).map((p) => p.innerText.trim()).concat(document.querySelectorAll('.odx-content p')[15]?.innerText.trim()),
   header: document.querySelector('.odx-header')?.innerText.trim(),
@@ -1849,10 +1845,10 @@ const ifShown = () => page.evaluate(() => ({
 }));
 const if1 = await ifShown();
 await page.click('button[title="Next record"]');
-await page.waitForTimeout(500);
+await settled(page);
 const if2 = await ifShown();
 await page.click('button[title^="Preview results"]');
-await page.waitForTimeout(500);
+await settled(page);
 const ifOff = await ifShown();
 check(JSON.stringify(if1) === JSON.stringify({ lines: ['gt: big', 'lt: not under', 'nested: big'], header: 'Statement for Ada', footer: 'City: New York / big' })
   && JSON.stringify(if2) === JSON.stringify({ lines: ['gt: small', 'lt: under', 'nested: mid'], header: 'Statement for alan', footer: 'City: Boston / small' })
@@ -1864,14 +1860,14 @@ await open('mergenext.docx');
 await page.evaluate(() => window.odx.setMergeData([['Ada', 'x', '5'], ['Bob', 'x', '20'], ['Cy', 'y', '30'], ['Di', 'x', '2'], ['Ed', 'y', '40']].map(([Name, Group, Amount]) => ({ Name, Group, Amount }))));
 await page.click('.odx-rtab:text-is("Mailings")');
 await page.click('button[title^="Preview results"]');
-await page.waitForTimeout(500);
+await settled(page);
 const nextShown = () => page.evaluate(() => ({
   lines: [0, 2, 4].map((i) => document.querySelectorAll('.odx-content p')[i]?.innerText.replace(/\s+/g, ' ').trim()),
   header: document.querySelector('.odx-header')?.innerText.trim(),
 }));
 const nx1 = await nextShown();
 await page.click('button[title="Next record"]');
-await page.waitForTimeout(500);
+await settled(page);
 const nx2 = await nextShown();
 await page.click('button[title^="Preview results"]');
 check(JSON.stringify(nx1) === JSON.stringify({ lines: ['a: 1 Ada', 'b: 2 Bob', 'c: 3 Cy'], header: 'H: Cy' })
@@ -1890,7 +1886,7 @@ await page.click('.odx-rtab:text-is("Insert")');
 await page.click('button[title^="Shapes"]');
 await page.focus('.odx-pop button[title="Rectangle"]');
 await page.keyboard.press('Enter');
-await page.waitForTimeout(300);
+await settled(page);
 // (Each shape's own box: less the room drawn round a floating one's outline or arrowheads, reader.js padPlace's --odx-pad.)
 const imgs = () => page.evaluate(() => [...document.querySelectorAll('.odx-content img:not(.ProseMirror-separator)')].map((i) => { const r = i.getBoundingClientRect(); const pad = Number(/--odx-pad:\s*([\d.]+)px/.exec(i.getAttribute('style') || '')?.[1]) || 0; return { w: i.width - 2 * pad, h: i.height - 2 * pad, x: r.left + pad, y: r.top + pad, svg: decodeURIComponent(i.src.split(',')[1] || '') }; }));
 const p0 = await page.evaluate(() => { const r = document.querySelector('.odx-content p').getBoundingClientRect(); return { x: r.left, y: r.bottom }; });
@@ -1902,7 +1898,7 @@ const drawOn = async (title, x0, y0, x1, y1) => {
   await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2);
   await page.mouse.move(x1, y1);
   await page.mouse.up();
-  await page.waitForTimeout(400);
+  await settled(page);
 };
 await drawOn('Arrow', p0.x + 40, p0.y + 120, p0.x + 190, p0.y + 60);
 await drawOn('Oval', p0.x + 250, p0.y + 140, p0.x + 370, p0.y + 220);
@@ -1914,13 +1910,13 @@ const arrowImg = shp.find((x) => x.w === 150) || { svg: '' };
 const shpXml = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
 const anchors = [...shpXml.matchAll(/<wp:anchor\b[\s\S]*?<\/wp:anchor>/g)].map((m) => m[0]);
 await page.keyboard.press('Control+z');
-await page.waitForTimeout(300);
+await settled(page);
 const afterUndo = (await imgs()).length;
 await page.click('button[title^="Shapes"]');
 await page.click('.odx-pop button[title="Rectangle"]');
 const drawingOn = await page.evaluate(() => !!document.querySelector('.odx-draw'));
 await page.keyboard.press('Escape');
-await page.waitForTimeout(100);
+await settled(page);
 const drawingOff = await page.evaluate(() => !document.querySelector('.odx-draw'));
 check(shp.length === 3 && /fill="#156082"/.test(rect.svg || '') && /<a:prstGeom prst="rect">/.test(shpXml) && /<a:fillRef idx="1"><a:schemeClr val="accent1"\/>/.test(shpXml)
   && /<a:prstGeom prst="line">[\s\S]*?<a:tailEnd type="triangle"\/>/.test(shpXml) && /<path d="M[^"]*Z" fill="#/.test(arrowImg.svg)
@@ -1940,11 +1936,11 @@ await page.click('.odx-rtab:text-is("Insert")');
 await page.click('button[title^="WordArt"]');
 const waGallery = await page.evaluate(() => [...document.querySelectorAll('.odx-pop .odx-wa')].map((b) => ({ name: b.title, shadow: getComputedStyle(b.firstChild).textShadow })));
 await page.click('.odx-pop .odx-wa[title="Fill: White; Outline: Accent 1; Glow: Accent 1"]');
-await page.waitForTimeout(400);
+await settled(page);
 const waEditing = await page.evaluate(() => !!document.querySelector('.odx-txbxedit') && String(getSelection()));
 await page.keyboard.type('Hello WordArt, a little longer');
 await page.keyboard.press('Escape');
-await page.waitForTimeout(300);
+await settled(page);
 const waImg = await page.evaluate(() => { const i = document.querySelector('.odx-content img:not(.ProseMirror-separator)'); return i && { w: i.width, abs: getComputedStyle(i).position }; });
 const waXml = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
 check(waGallery.length === 15 && waGallery[0].shadow !== 'none' && waEditing === 'Your text here' && waImg && waImg.w > 295 && waImg.abs === 'absolute'
@@ -1958,11 +1954,11 @@ await page.click('.odx-content p');
 await page.click('.odx-rtab:text-is("Insert")');
 await page.click('button[title^="WordArt"]');
 await page.click('.odx-pop .odx-wa[title="Fill: Accent 4; Soft Bevel"]');
-await page.waitForTimeout(400);
+await settled(page);
 await page.keyboard.type('This WordArt is far too long to fit on one line of its column');
 const waTyping = await page.evaluate(() => { const e = document.querySelector('.odx-txbxedit'); return e && { w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height }; });
 await page.keyboard.press('Escape');
-await page.waitForTimeout(500);
+await settled(page);
 const waWide = await page.evaluate(() => {
   const v = document.querySelector('.odx-content');
   const cs = getComputedStyle(v);
@@ -2002,9 +1998,9 @@ check(svgFonts.embedded && svgFonts.named && svgFonts.nodeClean, `a shape's text
 await open('rich.docx');
 const picAt = await page.evaluate(() => { let at = -1; window.odx.view.state.doc.descendants((n, pos) => { if (at < 0 && n.type.name === 'image' && /<pic:pic\b/.test(n.attrs.xml)) at = pos; }); const r = window.odx.view.nodeDOM(at).getBoundingClientRect(); return { at, x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 await page.mouse.click(picAt.x, picAt.y);
-await page.waitForTimeout(300);
+await settled(page);
 const picTurn = async (n) => {
-  for (let i = 0; i < n; i++) { await page.keyboard.press('Alt+ArrowRight'); await page.waitForTimeout(120); }
+  for (let i = 0; i < n; i++) { await page.keyboard.press('Alt+ArrowRight'); await settled(page); }
   return page.evaluate((at) => { const n = window.odx.view.state.doc.nodeAt(at); const img = window.odx.view.nodeDOM(at); const r = img.getBoundingClientRect(); return { rot: /<pic:spPr\b[^>]*>\s*<a:xfrm\b[^>]*\brot="(\d+)"/.exec(n.attrs.xml)?.[1], fx: /<wp:effectExtent\b[^>]*\bl="(\d+)"[^>]*\bt="(\d+)"/.exec(n.attrs.xml)?.slice(1).join(','), turned: /rotate\((\d+)deg\)/.exec(img.style.transform)?.[1], handle: !!document.querySelector('.odx-imgsize-turns'), wide: Math.round(r.width), tall: Math.round(r.height) }; }, picAt.at);
 };
 const pic30 = await picTurn(2);
@@ -2068,16 +2064,16 @@ await page.evaluate(() => {
 const g14Before = await g14();
 await page.keyboard.press('Control+Alt+f');
 await page.waitForSelector('.odx-noteedit');
-await page.waitForTimeout(300);
+await settled(page);
 const g14New = await g14();
 await page.keyboard.type('Typed in the note: a note long enough to take three lines of its own at the foot of the page, under the text of the page its reference is on, as Word draws a note of this length there, the text above it making room for it. One more sentence of the note, so that it runs on to a third line of its own.');
-await page.waitForTimeout(300);
+await settled(page);
 const g14Typing = await g14();
 await page.keyboard.press('Escape');
-await page.waitForTimeout(600);
+await settled(page);
 const g14Closed = await g14();
 await page.keyboard.type(' typed after');
-await page.waitForTimeout(800);
+await settled(page);
 const g14After = await g14();
 const g14Run = await page.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.odx-content'), NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (n.textContent.startsWith(' typed after')) { const cs = getComputedStyle(n.parentElement); return { font: cs.fontFamily.split(',')[0], size: parseFloat(cs.fontSize), va: cs.verticalAlign }; } return null; });
 const g14Bytes = new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save())));
@@ -2087,7 +2083,7 @@ const g14File = path.join(os.tmpdir(), 'odx-notes-georgia14-typed.docx');
 fs.writeFileSync(g14File, g14Bytes);
 await page.setInputFiles('input[type=file]', g14File);
 await page.waitForFunction(() => window.odx?.fileName === 'odx-notes-georgia14-typed.docx');
-await page.waitForTimeout(1200);
+await settled(page);
 const g14Fresh = await g14();
 fs.rmSync(g14File, { force: true });
 const PAGE_FOOT = 1056 - 96; // (a Letter page's 1in bottom margin)
@@ -2114,7 +2110,7 @@ const cellDelOf = async (tracked) => {
   const td = await page.$('.odx-content td:nth-child(2) p');
   await td.click();
   await page.click('button[title^="Delete cells"]');
-  await page.waitForTimeout(300);
+  await settled(page);
   return page.evaluate(async () => {
     let cells = 0, del = 0;
     window.odx.view.state.doc.descendants((n) => { if (n.type.name === 'table_cell' && !n.attrs.phantom) { cells++; if ((n.attrs.tcPr || []).some((t) => t[0] === 'cellDel')) del++; } });
@@ -2124,7 +2120,7 @@ const cellDelOf = async (tracked) => {
 const cellsBefore = await page.evaluate(() => { let c = 0; window.odx.view.state.doc.descendants((n) => { if (n.type.name === 'table_cell' && !n.attrs.phantom) c++; }); return c; });
 const cdTracked = await cellDelOf(true);
 await page.keyboard.press('Control+z');
-await page.waitForTimeout(200);
+await settled(page);
 const cdPlain = await cellDelOf(false);
 const cdBytes = await page.evaluate(async () => Array.from(await window.odx.save()));
 const cdXml = strFromU8(unzipSync(new Uint8Array(cdBytes))['word/document.xml']);
@@ -2199,7 +2195,7 @@ check(cellBorders.length === 22 && !cellOff.length, `table cells' compound borde
 // baseline: 3pt over its line's, whose top is 3pt higher too).
 await open('lines.docx');
 await page.emulateMedia({ media: 'print' });
-await page.waitForTimeout(300);
+await settled(page);
 const printedBase = await page.evaluate(() => [...document.querySelectorAll('.odx-content > p')].slice(1, 4).map((p) => {
   // (The exact line's text; the 12pt run in the others.)
   const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -2233,14 +2229,15 @@ check(mixedH.length === 3 && mixedH.every(([h, on], i) => on && Math.abs(h - mix
 // Roman with a 12pt raised run between 12pt tabs, which don't size the line (hf-lines.docx, mkhflines.mjs; Word's PDFs:
 // 17.111pt, 16.366pt).
 await open('hf-lines.docx');
-await page.waitForTimeout(500);
+await settled(page);
 const hfH = await page.evaluate(() => ['.odx-header p', '.odx-footer p'].map((s) => { const p = document.querySelector(s); return p ? [+p.getBoundingClientRect().height.toFixed(2), p.dataset.odxMix === '1'] : null; }));
 const hfWant = [17.111, 16.366].map((pt) => +(pt * 4 / 3).toFixed(2));
 check(hfH.every((x, i) => x && x[1] && Math.abs(x[0] - hfWant[i]) < 0.15), `header and footer lines of mixed sizes as tall as Word's (${JSON.stringify(hfH)}, want ${JSON.stringify(hfWant)})`);
 // A large document (over 1,500 blocks: those far off screen skip layout) still gets its line heights fixed (lhfix.js):
 // its probes are laid out, as many of its paragraphs fixed as in the same lines in a document a quarter as long.
 // (Large as it opens: once drawn and the browser idle, it is laid out in full, pages.js, and no longer marked so.)
-const fixedShare = async (f) => { await open(f); const large = await page.evaluate(() => document.querySelector('.odx-large') != null); await page.waitForTimeout(1500); return page.evaluate((lg) => { const ps = [...document.querySelectorAll('.odx-content > p')].slice(0, 400); return [ps.filter((p) => p.dataset.odxLh).length, lg]; }, large); };
+// (Opened without whenSettled, which lays a long document out in full: this measures it as it first opens, from estimates.)
+const fixedShare = async (f) => { await page.setInputFiles('input[type=file]', `test/fixtures/${f}`); await page.waitForFunction((n) => window.odx?.fileName === n, f); await page.waitForTimeout(1200); const large = await page.evaluate(() => document.querySelector('.odx-large') != null); await page.waitForTimeout(1500); return page.evaluate((lg) => { const ps = [...document.querySelectorAll('.odx-content > p')].slice(0, 400); return [ps.filter((p) => p.dataset.odxLh).length, lg]; }, large); };
 const [smallFixed] = await fixedShare('lines-small.docx');
 const [largeFixed, isLarge] = await fixedShare('lines-large.docx');
 check(isLarge && largeFixed >= smallFixed, `a large document's line heights fixed as a small one's (${largeFixed} of its first 400 paragraphs, ${smallFixed} in the small one)`);
@@ -2276,7 +2273,7 @@ check(so.length === 7 && so[2][1] === 0 && so[3][1] > 15 && so[4][1] > 15 && Mat
 // A run of paragraphs each kept with the next that is longer than a page breaks where the page ends (why-tests gen2.py
 // keepchain; Word: 10 lines, then the 55 kept paragraphs from the next page's top, 51 on it and 4 with the 6 after).
 await open('keep-chain-long.docx');
-await page.waitForTimeout(600);
+await settled(page);
 const kc = await page.evaluate(() => [document.querySelectorAll('.odx-sheets > .odx-sheet').length, document.querySelectorAll('.odx-content > p').length]);
 check(kc[0] === 3 && kc[1] === 71, `a keep-with-next run longer than a page takes the pages its lines need (${JSON.stringify(kc)}, want 3 pages)`);
 // A list from the paragraph's style, the style setting a left indent itself: that indent, not the list level's
@@ -2300,20 +2297,20 @@ check(hs && hs[0] < 40 && Math.abs(hs[1] - 92.8) < 1.5, `a header's unsized spac
 // line of text does (gen2.py fix3; Word: 46 lines, the empty 1.15-line paragraph under them, the next text at page 2's top).
 const onSheets = (a, b) => page.evaluate(([i, j]) => { const sh = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((x) => x.getBoundingClientRect()); const ps = [...document.querySelectorAll('.odx-content > p')]; const of = (k) => { const r = ps[k].getBoundingClientRect(); const n = sh.findIndex((x) => r.top >= x.top - 1 && r.top < x.bottom); return [n + 1, n < 0 ? null : +(r.top - sh[n].top).toFixed(1)]; }; return [sh.length, of(i), of(j)]; }, [a, b]);
 await open('empty-line-page-foot.docx');
-await page.waitForTimeout(600);
+await settled(page);
 const ef = await onSheets(46, 47);
 check(ef[0] === 2 && ef[1][0] === 1 && ef[2][0] === 2 && Math.abs(ef[2][1] - 96) < 1.5, `an empty line at a page's foot stays there (${JSON.stringify(ef)}, want it on page 1, the next text at page 2's top)`);
 // A footer is measured with its tabs at their stops, as it is drawn (gen2.py fix3; Word: three footer lines, the first
 // text after a right tab that just fits, 46 body lines above them).
 await open('footer-tab-fits.docx');
-await page.waitForTimeout(600);
+await settled(page);
 const ftab = await onSheets(45, 46);
 check(ftab[0] === 2 && ftab[1][0] === 1 && ftab[2][0] === 2 && Math.abs(ftab[2][1] - 96) < 1.5, `a footer as tall as it is drawn, its tabs laid out (${JSON.stringify(ftab)}, want 46 lines on page 1)`);
 // A paragraph kept with the next that may split sends only its last lines on with the block that moved (why-tests gen2.py
 // keepsplit; Word: 30 lines, four 4-line paragraphs each kept with the next, the fourth split two lines and two, the
 // four after it on page 2; the whole run had gone to page 2).
 await open('keep-next-splits.docx');
-await page.waitForTimeout(600);
+await settled(page);
 const kn = await onSheets(30, 34);
 const knCut = await page.evaluate(() => { const sh = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((x) => x.getBoundingClientRect()); const r = document.querySelectorAll('.odx-content > p')[33].getBoundingClientRect(); return r.top < sh[0].bottom && r.bottom > sh[1].top; });
 check(kn[0] === 2 && kn[1][0] === 1 && kn[2][0] === 2 && knCut, `a kept paragraph splits to stay with the next (${JSON.stringify(kn)}, split ${knCut})`);
@@ -2321,7 +2318,7 @@ check(kn[0] === 2 && kn[1][0] === 1 && kn[2][0] === 2 && knCut, `a kept paragrap
 // A page's last line is fitted exactly (why-tests gen2.py fitedge; Word: 56 single-spaced 10pt Arial lines, the first
 // with space after; with 81 twips of it the last line ends on the bottom margin and stays, with 82 it goes to page 2.
 // And 46 lines of exactly 14pt: 80 twips stay, 81 go).
-const sheetsOf = async (f) => { await open(f); await page.waitForTimeout(400); return page.evaluate(() => document.querySelectorAll('.odx-sheets > .odx-sheet').length); };
+const sheetsOf = async (f) => { await open(f); await settled(page); return page.evaluate(() => document.querySelectorAll('.odx-sheets > .odx-sheet').length); };
 const fitPages = [await sheetsOf('page-foot-line-fits.docx'), await sheetsOf('page-foot-line-passes.docx'), await sheetsOf('page-foot-exact-fits.docx'), await sheetsOf('page-foot-exact-passes.docx')];
 check(fitPages.join() === '1,2,1,2', `a page's last line stays when it ends on the margin and goes a twip past it (${fitPages}, want 1,2,1,2 pages)`);
 // Spacing adds up down a page as Word's does (gen2.py sprnd; Word: 28 Calibri paragraphs at 1.08 lines with 6.65pt
@@ -2341,7 +2338,7 @@ const tlh = await cellStarts();
 check(Math.abs(tlh[0] - 107.23) < 0.6 && Math.abs(tlh[1] - 373.99) < 0.6, `a table starts half its left line's width in (${JSON.stringify(tlh)}, want 107.23 and 373.99px)`);
 // A table style's header row repeats on the next page (gen2.py stylehdr; Word: two pages, the second starting with it).
 await open('table-style-header-row.docx');
-await page.waitForTimeout(400);
+await settled(page);
 const tsh = await page.evaluate(() => [document.querySelectorAll('.odx-sheets > .odx-sheet').length, document.querySelectorAll('.odx-repeat tr').length]);
 check(tsh[0] === 2 && tsh[1] === 1, `a table style's header row repeats (${JSON.stringify(tsh)}, want 2 pages and one repeated row)`);
 // In an exact-height row the centred cell's last paragraph's space after counts in the centring (gen2.py exva; Word: a
@@ -2360,7 +2357,7 @@ const liLabels = () => page.evaluate(() => [...document.querySelectorAll('.odx-c
 await open('list-restart-first-only.docx');
 const lrf = await liLabels();
 await open('list-break-only-item.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const lbo = [await liLabels(), await page.evaluate(() => document.querySelectorAll('.odx-sheets > .odx-sheet').length)];
 check(lrf === 'ABEFGH' && lbo[0] === 'ACD' && lbo[1] === 2, `a list restarts once, and counts a page-break-only item without numbering it (${lrf}, ${JSON.stringify(lbo)}, want ABEFGH and ACD on 2 pages)`);
 // A list number with no font of its own takes its paragraph mark's (gen2.py markfont; Word: the number in the mark's
@@ -2466,7 +2463,7 @@ check(lus && lus[0] === 'rgb(0, 0, 0)' && lus[1] === 'none', `a link without a H
 // whatever the page's margin (2in here), each page showing its own number (gen2.py hfbox; Word: its text from 105.6px
 // on both pages, "1" and "2").
 await open('footer-textbox-page-number.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const ftb = await page.evaluate(() => [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((sh) => {
   const img = sh.querySelector('.odx-footer img');
   if (!img) return null;
@@ -2481,7 +2478,7 @@ check(ftb.length === 2 && ftb.every((f) => f && Math.abs(f[1] - 96) < 1 && Math.
 // Justified text whose runs carry letter-spacing of their own is squeezed as any other (gen2.py justsp; Word's lines
 // of this document, 71 of them, break where these do).
 await open('justified-letter-spacing.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const jls = await page.evaluate(() => [document.querySelectorAll('.odx-content [style*="word-spacing:-"], .odx-content [style*="word-spacing: -"]').length, document.querySelectorAll('.odx-content [style*="letter-spacing"]').length]);
 check(jls[0] >= 5 && jls[1] >= 50, `justified lines of letter-spaced runs squeezed (${JSON.stringify(jls)}, want 5 or more squeezed pieces)`);
 
@@ -2502,7 +2499,7 @@ check(uoc && /underline/.test(uoc[0]) && uoc[1] === 'rgb(255, 0, 0)' && uoc[2] =
 // Justified paragraphs that hold a tab are squeezed after it, as Word squeezes them (why-tests gen2.py justtab; Word's
 // lines of this document, "(a)" and a tab to the hanging indent before each paragraph's text, break where these do).
 await open('justified-after-tab.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const jat = await page.evaluate(() => { const ps = [...document.querySelectorAll('.odx-content > p')]; return [ps.length, ps.filter((p) => p.querySelector('.odx-tab') && p.querySelector('[style*="word-spacing:-"], [style*="word-spacing: -"]')).length]; });
 check(jat[0] === 12 && jat[1] >= 8, `justified lines after a tab squeezed (${JSON.stringify(jat)}, want 8 or more of the 12 paragraphs with a squeezed line)`);
 
@@ -2510,7 +2507,7 @@ check(jat[0] === 12 && jat[1] >= 8, `justified lines after a tab squeezed (${JSO
 // the first-page header there, the ordinary one after (gen2.py ctitle; Word: "FIRST" on page 2, the first section's
 // three-line header on pages 1, 3 and 4).
 await open('continuous-section-first-page.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const csf = await page.evaluate(() => [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((sh) => (sh.querySelector('.odx-hf.odx-header')?.textContent || '').slice(0, 5)));
 check(csf.length === 4 && csf[0] === 'HDRAH' && csf[1] === 'FIRST' && csf[2] === 'HDRAH' && csf[3] === 'HDRAH', `a continuous section's first-page header on the page its text starts (${JSON.stringify(csf)})`);
 
@@ -2518,7 +2515,7 @@ check(csf.length === 4 && csf[0] === 'HDRAH' && csf[1] === 'FIRST' && csf[2] ===
 // gen2.py exrow; Word: 0.5in rows of three lines, the fourth reaching the page's foot: three rows on the first page,
 // three on the second, none over the bottom margin).
 await open('exact-row-whole.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const erw = await page.evaluate(() => { const sheets = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((s) => s.getBoundingClientRect()); return [...document.querySelectorAll('.odx-content table tr')].map((tr) => { const ps = [...tr.cells[0].querySelectorAll('p')]; const r = document.createRange(); r.selectNodeContents(ps[0]); const a = r.getBoundingClientRect(); r.selectNodeContents(ps[ps.length - 1]); const b = r.getBoundingClientRect(); const p = sheets.findIndex((s) => a.top >= s.top - 0.5 && a.top < s.bottom); return [p, sheets.findIndex((s) => b.bottom > s.top && b.bottom <= s.bottom + 0.5), Math.round(sheets[p].bottom - b.bottom)]; }); });
 check(erw.length === 6 && erw.map((r) => r[0]).join('') === '000111' && erw.every((r) => r[0] === r[1] && r[2] >= 90), `rows of exact height moved whole to the next page (${JSON.stringify(erw)}, want three rows a page, each row's text on one page and clear of the bottom margin)`);
 
@@ -2552,7 +2549,7 @@ check(Math.abs(tso[0] - 155) < 1.01 && Math.abs(tso[1] - 156) < 0.6 && tso[1] > 
 await open('exact-row-cut-line.docx');
 await page.emulateMedia({ media: 'print' });
 await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-await page.waitForTimeout(300);
+await settled(page);
 const ecl = await page.evaluate(() => {
   const foot = document.querySelector('.odx-content:not(.odx-pl-host) tr[data-exact] > td').getBoundingClientRect().bottom;
   return [...document.querySelectorAll('.odx-printlines tr[data-exact] p')].map((p) => {
@@ -2581,7 +2578,7 @@ check(sluf.length === 42 && sluf.slice(0, 20).every((h) => Math.abs(h - 18.125) 
 // gen2.py mixdesc; Word: 11pt Calibri lines at 1.08 holding a Garamond run are Calibri's own 19.32px; measured from
 // hhea's shallower descent they stood 19.7px).
 await open('calibri-line-garamond-run.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const clg = await page.evaluate(() => [...document.querySelectorAll('.odx-content > p')].slice(0, 20).map((p) => +p.getBoundingClientRect().height.toFixed(2)));
 check(clg.length === 20 && clg.every((h) => Math.abs(h - 19.32) < 0.08), `Calibri lines holding a Garamond run no taller than Calibri's own (${JSON.stringify(clg.slice(0, 4))}, want 19.32px)`);
 
@@ -2590,7 +2587,7 @@ check(clg.length === 20 && clg.every((h) => Math.abs(h - 19.32) < 0.08), `Calibr
 // lines the second page's first line is where a plain first line is; the room for the line had it 4.3px low).
 const rowAtTop = async (file) => {
   await open(file);
-  await page.waitForTimeout(400);
+  await settled(page);
   return page.evaluate(() => {
     const sh = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((s) => s.getBoundingClientRect());
     // (Each line of text, not its paragraph's box: one carried over the page break has its box, and the spacer that
@@ -2612,7 +2609,7 @@ check(Math.abs(rbm[1] - 100.3) < 1, `a row at a page's top keeps room for a merg
 
 // A page of exact lines is fitted by their set height, not the font's near-equal line (why-tests gen2.py foottie; Word: 55
 // lines of 11.5pt in 10pt Times New Roman, the page at 12960 twips keeps its last line, at 12961 it goes on).
-const onSheetOf = async (f, n) => { await open(f); await page.waitForTimeout(400); return page.evaluate((k) => { const q = document.createRange(); q.selectNodeContents(document.querySelectorAll('.odx-content > p')[k]); const t = q.getClientRects()[0].top; return [...document.querySelectorAll('.odx-sheets > .odx-sheet')].findIndex((s) => { const r = s.getBoundingClientRect(); return t >= r.top && t < r.bottom; }); }, n); };
+const onSheetOf = async (f, n) => { await open(f); await settled(page); return page.evaluate((k) => { const q = document.createRange(); q.selectNodeContents(document.querySelectorAll('.odx-content > p')[k]); const t = q.getClientRects()[0].top; return [...document.querySelectorAll('.odx-sheets > .odx-sheet')].findIndex((s) => { const r = s.getBoundingClientRect(); return t >= r.top && t < r.bottom; }); }, n); };
 const ftie = [await onSheetOf('page-foot-tie-fits.docx', 110), await onSheetOf('page-foot-tie-passes.docx', 110)];
 check(ftie[0] === 1 && ftie[1] === 2, `exact lines fitted to the page by the twip (${JSON.stringify(ftie)}, want the last line on sheets 1 and 2)`);
 
@@ -2660,14 +2657,14 @@ check(Math.abs(hfs - 17.9) < 0.1, `a header line of two floating shapes a full l
 // A Symbol bullet's taller first line holds when its paragraph opens with a tracked deletion, hidden in this view (why-tests
 // gen2.py lbldel; Word: the line as tall as one opening with plain text; the room was put on the hidden deletion).
 await open('bullet-opens-with-deletion.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const bod = await page.evaluate(() => { const p = document.querySelectorAll('.odx-content > p')[1]; return [+p.getBoundingClientRect().height.toFixed(2), parseFloat(p.style.getPropertyValue('--odx-lbl-own')) || 0]; });
 check(bod[1] > 0.3 && Math.abs(bod[0] - 17.9 - bod[1]) < 0.12, `a bullet's room kept over a paragraph opening with a hidden deletion (${JSON.stringify(bod)}, want the 17.9px line plus the room)`);
 
 // A Symbol bullet over runs in fonts and sizes of their own makes the line its top over their deepest foot (why-tests
 // gen2.py lblmix; Word: 11pt Calibri and 10pt Arial in a 12pt Times New Roman style, 18.63px; it stood 17.84px).
 await open('bullet-over-mixed-runs.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const bmr = await page.evaluate(() => +document.querySelectorAll('.odx-content > p')[1].getBoundingClientRect().height.toFixed(2));
 check(Math.abs(bmr - 18.65) < 0.1, `a bullet's line over runs of mixed fonts (${bmr}, want 18.65px)`);
 
@@ -2675,14 +2672,14 @@ check(Math.abs(bmr - 18.65) < 0.1, `a bullet's line over runs of mixed fonts (${
 // in the font it's drawn in (why-tests gen-vs.py lblsize; Word: a 12pt number over 10pt Arial, a 17.83px line; it was
 // the text's 15.33px).
 await open('list-number-larger.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const nlg = await page.evaluate(() => +document.querySelectorAll('.odx-content > p')[1].getBoundingClientRect().height.toFixed(2));
 check(Math.abs(nlg - 17.83) < 0.1, `a number larger than its text (${nlg}, want 17.83px)`);
 
 // The empty line after a paragraph's closing line break is the paragraph mark's size (why-tests gen-vs.py trailbr; Word:
 // 14pt Arial text and break over an unsized mark in a 12pt style, 21.47 plus 18.40px; it was two 14pt lines).
 await open('closing-break-mark-line.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const cbm = await page.evaluate(() => +document.querySelectorAll('.odx-content > p')[1].getBoundingClientRect().height.toFixed(2));
 check(Math.abs(cbm - 39.87) < 0.15, `the line after a closing break in the mark's size (${cbm}, want 39.87px)`);
 
@@ -2690,7 +2687,7 @@ check(Math.abs(cbm - 39.87) < 0.15, `the line after a closing break in the mark'
 // number in the style's Times New Roman over a 10pt Arial lead-in and then the style's own 12pt text, a 36.7px item of
 // two lines; with room over the lead-in it was 37.25px).
 await open('list-number-early-text.docx');
-await page.waitForTimeout(300);
+await settled(page);
 const net = await page.evaluate(() => +document.querySelectorAll('.odx-content > p')[1].getBoundingClientRect().height.toFixed(2));
 check(Math.abs(net - 36.81) < 0.1, `a number under text as tall early on its line (${net}, want 36.81px)`);
 
@@ -2700,7 +2697,7 @@ check(Math.abs(net - 36.81) < 0.1, `a number under text as tall early on its lin
 const cbs = [];
 for (const f of ['closing-break-own-size.docx', 'closing-break-mark-font.docx']) {
   await open(f);
-  await page.waitForTimeout(300);
+  await settled(page);
   cbs.push(await page.evaluate(() => +document.querySelectorAll('.odx-content > p')[1].getBoundingClientRect().height.toFixed(2)));
 }
 check(Math.abs(cbs[0] - 33.73) < 0.1 && Math.abs(cbs[1] - 35.64) < 0.1, `a closing break's own size and its mark's font (${JSON.stringify(cbs)}, want [33.73,35.64])`);
@@ -2709,7 +2706,7 @@ check(Math.abs(cbs[0] - 33.73) < 0.1 && Math.abs(cbs[1] - 35.64) < 0.1, `a closi
 // goes with it (why-tests gen2.py fltmove; Word: 182 twips down, the table 12.13px under the page's top, the paragraph
 // after it at the page's top beside it; the table had lost the drop and the paragraph stayed past the old page's foot).
 await open('float-moved-keeps-drop.docx');
-await page.waitForTimeout(400);
+await settled(page);
 const fmd = await page.evaluate(() => {
   const sh = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((s) => s.getBoundingClientRect());
   const t = document.querySelector('.odx-content .tableWrapper').getBoundingClientRect();
@@ -2723,7 +2720,7 @@ check(fmd[0] === 2 && Math.abs(fmd[1] - 108.13) < 0.6 && Math.abs(fmd[2] - 96) <
 // it go on to the next page, the text before staying; at its place, the text before it on that page goes under it
 // (mksetdown.mjs; Word's prints: row 1 at 612.7px on page 2 and the paragraph after it at 111.3px there; row 1 at
 // 114.7px on page 2, the caption before it in the file at 472.7px under it).
-const sdAt = async (f, words) => { await open(f); await page.waitForTimeout(400); return page.evaluate((ws) => {
+const sdAt = async (f, words) => { await open(f); await settled(page); return page.evaluate((ws) => {
   const sh = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((s) => s.getBoundingClientRect());
   return ws.map((w) => {
     const walk = document.createTreeWalker(document.querySelector('.odx-content'), NodeFilter.SHOW_TEXT);
@@ -2745,7 +2742,7 @@ check(sdB[0]?.[0] === 2 && sdB[1]?.[0] === 2 && sdB[1][1] < 110 && sdC[0]?.[0] =
 // the next page whole, 59tw above the top margin; one longer than a page breaks there, and the empty paragraphs after it
 // go beside its last rows (mkfloatup.mjs; Word's prints: row 1 on page 2, 3.9px above where a row at the top margin
 // would be; the 70-row table's text after it on page 3 at the third line, beside its rows).
-const fuAt = async (f, words) => { await open(f); await page.waitForTimeout(400); return page.evaluate((ws) => {
+const fuAt = async (f, words) => { await open(f); await settled(page); return page.evaluate((ws) => {
   const sh = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((s) => s.getBoundingClientRect());
   const t = document.querySelector('.odx-content table').getBoundingClientRect();
   const at = (y) => sh.findIndex((x) => y >= x.top && y < x.bottom);
@@ -2767,7 +2764,7 @@ check(fuM[0][0] === 2 && Math.abs(fuM[0][1] - 92.07) < 0.6 && fuM[1]?.[0] === 2 
 
 // A floating table goes where its tblpXSpec puts it, against the margin or the page (why-tests gen2.py fltx3; Word: a 4in
 // table centred in a 6.5in column starts 216px across; at the page's right its 0.5pt line ends at the page's edge).
-const fltBox = async (f) => { await open(f); await page.waitForTimeout(300); return page.evaluate(() => { const s = document.querySelector('.odx-sheets > .odx-sheet').getBoundingClientRect(), t = document.querySelector('.odx-content table').getBoundingClientRect(); return [+(t.left - s.left).toFixed(2), +(t.right - s.left).toFixed(2)]; }); };
+const fltBox = async (f) => { await open(f); await settled(page); return page.evaluate(() => { const s = document.querySelector('.odx-sheets > .odx-sheet').getBoundingClientRect(), t = document.querySelector('.odx-content table').getBoundingClientRect(); return [+(t.left - s.left).toFixed(2), +(t.right - s.left).toFixed(2)]; }); };
 const fltC = await fltBox('float-table-centred.docx'), fltR = await fltBox('float-table-page-right.docx');
 check(Math.abs(fltC[0] - 216) < 0.6 && Math.abs(fltR[1] - 815.67) < 0.6, `floating tables centred and at the page's right (${JSON.stringify([fltC, fltR])}, want 216 across and 815.67 at the right)`);
 
@@ -2777,7 +2774,7 @@ check(Math.abs(fltC[0] - 216) < 0.6 && Math.abs(fltR[1] - 815.67) < 0.6, `floati
 await open('page-fraction-wide.docx');
 await page.emulateMedia({ media: 'print' });
 await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-await page.waitForTimeout(300);
+await settled(page);
 const pfw = await page.evaluate(() => [document.querySelector('.odx-page').getBoundingClientRect().width, +document.querySelector('.odx-page > .odx-content').getBoundingClientRect().width.toFixed(2)]);
 await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
 await page.emulateMedia({ media: 'screen' });
@@ -2801,7 +2798,7 @@ const longTocEntries = async (pg) => pg.evaluate(() => [...document.querySelecto
   return { line: Math.abs(a.top - z.top) < 2, clip: parseFloat(getComputedStyle(p).overflowClipMargin) || 0, large: !!p.closest('.odx-large') };
 }));
 await open('contents-long-document.docx');
-await page.waitForTimeout(800);
+await settled(page);
 const tocE = await longTocEntries(page);
 check(tocE.length === 9 && tocE.every((e) => e.line && (!e.large || e.clip >= 96)), `a long document's contents entries: page numbers on their lines, nothing cut off at the box (${JSON.stringify(tocE.map((e) => [e.line, e.large, e.clip]))})`);
 // And, once drawn and the browser idle, laid out in full as any document (pages.js): paragraphs split across pages on
@@ -2812,7 +2809,7 @@ check(tocFull, 'a long document is laid out in full once it is drawn');
 // A fit-to-contents table whose first column's merged cells hold text turned on its side keeps that column as given:
 // laid out at its narrowest, the sideways text set the column 490px wide and the text beside it 134px.
 await open('table-sideways-column.docx');
-await page.waitForTimeout(500);
+await settled(page);
 const sideCols = await page.evaluate(() => [...document.querySelector('.odx-content table > colgroup').children].map((c) => Math.round(parseFloat(c.style.width))));
 check(JSON.stringify(sideCols) === '[79,545]', `a sideways-text column keeps its width (${JSON.stringify(sideCols)}, want [79,545])`);
 // Its rows as tall as their other cells make them, the sideways text wrapping to that (rowfit.js): its length had been
@@ -2956,11 +2953,11 @@ const pastFoot = (n) => page.evaluate((k) => {
   return { sheets: sh.length, img: [...on(img), +(img.bottom - img.top).toFixed(1), +img.width.toFixed(1)], after: [on(ps[k].getBoundingClientRect()), on(ps[k + 1].getBoundingClientRect())] };
 }, n);
 await open('picture-past-foot-mode12.docx');
-await page.waitForTimeout(800);
+await settled(page);
 const pf12 = await pastFoot(10);
 check(pf12.sheets === 1 && pf12.img[0] === 1 && Math.abs(pf12.img[1] - 516) < 1.5 && Math.abs(pf12.img[3] - 816) < 1 && pf12.after.every((a) => a[0] === 1 && a[1] < 516), `a picture past the page's edge drawn up to it, the text after it above it (${JSON.stringify(pf12)}, want one page, the picture 516px down, 816px wide)`);
 await open('picture-past-foot-mode15.docx');
-await page.waitForTimeout(800);
+await settled(page);
 const pf15 = await pastFoot(22);
 check(pf15.sheets === 2 && pf15.img[0] === 1 && Math.abs(pf15.img[1] - 520) < 1.5 && pf15.after[0][0] === 1 && pf15.after[1][0] === 2 && Math.abs(pf15.after[1][1] - 96) < 1.5, `a picture past the bottom margin (mode 15) drawn up to it, the page's text ending at its top (${JSON.stringify(pf15)}, want it 520px down on page 1, "After 2" at page 2's top)`);
 // Spaces alone on a centred paragraph's last line, after a break, keep that line as tall as a left-aligned one's
@@ -3022,7 +3019,7 @@ for (const [f, want, what] of [
     await fp.waitForSelector('.odx-content p');
     await fp.setInputFiles('input[type=file]', 'test/fixtures/contents-long-document.docx');
     await fp.waitForFunction((n) => window.odx?.fileName === n, 'contents-long-document.docx');
-    await fp.waitForTimeout(2000);
+    await settled(fp);
     const ffE = await longTocEntries(fp);
     check(ffE.length === 9 && ffE.every((e) => e.line && (!e.large || e.clip >= 96)), `contents entries in Firefox: page numbers on their lines (${JSON.stringify(ffE.map((e) => e.line))})`);
     await ff.close();

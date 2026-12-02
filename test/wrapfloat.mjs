@@ -3,7 +3,7 @@
 // before it, none in its room), still so after typing; text on the left only of one wrapped "left"; one aligned to the
 // column's centre set there; and one near the page's foot reaching past its edge kept on its page, drawn up to the edge.
 import { chromium, firefox, webkit } from 'playwright';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 
 const { server } = serveDemo();
 // (BROWSER=firefox or webkit: in those engines, Playwright's own builds.)
@@ -19,7 +19,7 @@ await page.goto(`http://localhost:${server.address().port}/`);
 await page.waitForSelector('.odx-content p');
 await page.setInputFiles('input[type=file]', 'test/fixtures/wrap-float.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'wrap-float.docx');
-await page.waitForTimeout(2500);
+await settled(page);
 
 // The lines of the paragraph holding picture `n` (and the next paragraph): words left of it, right of it, and in its
 // room, for the lines beside it.
@@ -61,11 +61,11 @@ check(Math.abs(centre.centre - colCentre) < 1.5 && centre.left > 2 && centre.rig
 await page.click('.odx-content p:nth-of-type(2)', { position: { x: 5, y: 5 } });
 await page.keyboard.press('Home');
 await page.keyboard.type('Extra words typed here push the text along. ');
-await page.waitForTimeout(1500);
+await settled(page);
 const again = await beside(0);
 check(!again.inside.length && again.left > 4 && again.right > 4, `after typing, still none in its room (${again.inside.join(' ') || 'none'})`);
 await page.keyboard.press('Control+z');
-await page.waitForTimeout(800);
+await settled(page);
 
 // The foot: the paragraph on its page, its float drawn up to end at the page's edge.
 const foot = await page.evaluate(() => {
@@ -85,7 +85,7 @@ check(foot.paraTop < foot.edge && Math.abs(foot.bottom - foot.edge) < 1.5 && /-/
 const hfBeside = async (file, sel) => {
   await page.setInputFiles('input[type=file]', `test/fixtures/${file}`);
   await page.waitForFunction((f) => window.odx?.fileName === f, file);
-  await page.waitForTimeout(2500);
+  await settled(page);
   return page.evaluate((s) => {
     const img = document.querySelector(s);
     const r = img.getBoundingClientRect();
@@ -120,7 +120,7 @@ check(head.left > 8 && !head.right && !head.inside.length && head.hfText < 1 && 
 // the paragraph and its picture start page 2, page 1 keeping no picture.
 await page.setInputFiles('input[type=file]', 'test/fixtures/float-page-moved.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'float-page-moved.docx');
-await page.waitForTimeout(3000);
+await settled(page);
 const moved = await page.evaluate(() => {
   const sheets = [...document.querySelectorAll('.odx-sheet')].map((s) => s.getBoundingClientRect());
   const sheetOf = (y) => sheets.findIndex((r) => y >= r.top && y < r.bottom);
@@ -140,7 +140,7 @@ check(moved.lift === 1 && moved.anchor === 1, `a page-placed float whose paragra
 const load = async (file) => {
   await page.setInputFiles('input[type=file]', `test/fixtures/${file}`);
   await page.waitForFunction((f) => window.odx?.fileName === f, file);
-  await page.waitForTimeout(3500);
+  await settled(page);
 };
 // The lines of the paragraphs under `root` (or the print layer's copies) beside the room [left, right] x [top, bottom]:
 // each with its words' left and right edges, the paragraph's right edge and whether it's the paragraph's last line.
@@ -248,7 +248,7 @@ check(printed.length > 2 && printed.every((ln) => !ln.inside && !ln.right.length
 // before; at 0 a tight one under 12pt before; at the page's top margin one spaced 18pt before starting page 2.
 await page.setInputFiles('input[type=file]', 'test/fixtures/sb-word.docx');
 await page.waitForFunction(() => window.odx?.fileName === 'sb-word.docx');
-await page.waitForTimeout(2500);
+await settled(page);
 const sbTops = await page.evaluate(() => [...document.querySelectorAll('.odx-content img:not(.ProseMirror-separator)')].map((img) => {
   const pad = parseFloat(getComputedStyle(img).getPropertyValue('--odx-pad')) || 0;
   const top = img.getBoundingClientRect().top + pad;

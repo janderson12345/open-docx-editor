@@ -127,6 +127,13 @@ export interface DocxEditorApi {
   unprotect(password?: string): Promise<boolean>;
   /** Edit Anyway (a document marked final or to open read-only; with a password to modify, it): whether it can be edited now. */
   editAnyway(password?: string): Promise<boolean>;
+  /**
+   * Resolves once the pages are as they will stay until something changes: the fonts the text asked for loaded, a long
+   * document laid out in full, no layout pending (at most `maxMs`, 10000). The container also gets an `odx-settled`
+   * event (`detail.pages`) each time the pages settle, and an `odx-find` event (`detail: { index, total, part }`) each
+   * time Find shows a match.
+   */
+  whenSettled(maxMs?: number): Promise<void>;
   /** True once the document has been edited since it was opened or last saved with markSaved(). */
   dirty: boolean;
   timings: OpenTimings | null;

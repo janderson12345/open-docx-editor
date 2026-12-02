@@ -24,6 +24,11 @@
 - **PDF export and Print right after opening**: they wait for the fonts the pages asked for and lay out a long
   document in full first, so they draw the pages as they settle (a long document had exported its 35 pages drawn from
   estimates, not its 32).
+- **Ready signals**: `whenSettled()` resolves once the pages have settled (after an open in progress, the fonts loaded,
+  no layout pending), and the container gets `odx-settled` each time the pages settle and `odx-find` each time Find
+  shows a match. The browser tests wait on these rather than on fixed times.
+- **Each shape drag its own undo step**: two resizes, turns or moves of a shape within half a second had been undone
+  as one.
 - **Symbol fonts break lines anywhere**: text in Symbol, Wingdings, Webdings and the like breaks between any two
   characters, as Word breaks it.
 

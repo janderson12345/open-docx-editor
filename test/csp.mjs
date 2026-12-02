@@ -8,7 +8,7 @@ import { chromium, firefox, webkit } from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchOptions } from './browser.mjs';
+import { launchOptions, settled } from './browser.mjs';
 
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
 const root = path.resolve('demo');
@@ -47,9 +47,9 @@ await page.waitForSelector('.odx-content p');
 for (const f of ['rich.docx', 'shape-edit.docx', 'chart.docx', 'textbox.docx', 'watermark-picture.docx', 'wrap-float.docx', 'omf-fonts.docx', 'aptos.docx']) {
   await page.setInputFiles('input[type=file]', `test/fixtures/${f}`);
   await page.waitForFunction((n) => window.odx?.fileName === n, f);
-  await page.waitForTimeout(1000);
+  await settled(page);
 }
-for (const t of await page.locator('.odx-rtab').allTextContents()) { await page.click(`.odx-rtab:text-is("${t}")`); await page.waitForTimeout(150); }
+for (const t of await page.locator('.odx-rtab').allTextContents()) { await page.click(`.odx-rtab:text-is("${t}")`); await settled(page); }
 const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')));
 check(fonts.includes('odx-aptos'), `the stand-in fonts load from the page's own copy (${[...new Set(fonts)].join(', ')})`);
 // (Grandview and Seaford are Office cloud fonts, on no computer the tests run on.)

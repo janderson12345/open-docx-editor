@@ -3,7 +3,7 @@
 // insertion; a question's answer replaces the selection; what the model is asked; a model's error is said.
 import { chromium } from 'playwright';
 import { unzipSync, strFromU8 } from 'fflate';
-import { serveDemo, launchOptions } from './browser.mjs';
+import { serveDemo, launchOptions, settled } from './browser.mjs';
 
 const { server } = serveDemo();
 const launch = launchOptions();
@@ -32,7 +32,7 @@ await page.click('.odx-content p');
 await page.keyboard.type('The quarterly results were better than expected.');
 await page.keyboard.press('Enter');
 await page.keyboard.type('Second paragraph.');
-const openAi = async () => { await page.click('.odx-rtab:text-is("Home")'); await page.click('button[title^="AI writing"]'); await page.waitForTimeout(150); };
+const openAi = async () => { await page.click('.odx-rtab:text-is("Home")'); await page.click('button[title^="AI writing"]'); await settled(page); };
 const click = (label) => page.evaluate((l) => [...document.querySelectorAll('.odx-pop .odx-item')].find((b) => b.textContent.trim() === l)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })), label);
 
 // A rewrite of the first paragraph (the cursor in it, nothing selected): tracked under "AI", only the edit.
@@ -42,7 +42,7 @@ await page.waitForTimeout(600);
 await page.click('.odx-content p >> nth=0');
 await openAi();
 await click('Make it shorter');
-await page.waitForTimeout(400);
+await settled(page);
 const saved1 = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
 const asked1 = await page.evaluate(() => window.aiAsked[0]);
 check(/<w:del [^>]*w:author="AI"[^>]*>[\s\S]*?quarterly [\s\S]*?<\/w:del>/.test(saved1) && !/<w:ins /.test(saved1) && /better than expected/.test(saved1)
@@ -55,10 +55,10 @@ await page.evaluate(() => window.odx.resolveAll?.(true));
 await page.click('.odx-content p >> nth=1');
 await openAi();
 await click('Summarize the selection');
-await page.waitForTimeout(400);
+await settled(page);
 const shown = await page.evaluate(() => document.querySelector('.odx-pop .odx-ai-out')?.textContent);
 await click('Insert below');
-await page.waitForTimeout(300);
+await settled(page);
 const paras = await page.evaluate(() => { const out = []; window.odx.view.state.doc.forEach((n) => out.push(n.textContent)); return out; });
 const saved2 = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
 check(shown === 'A short summary.' && paras.includes('A short summary.') && /<w:ins [^>]*w:author="AI"[^>]*>[\s\S]*?A short summary\./.test(saved2),
@@ -73,10 +73,10 @@ await page.evaluate(() => {
 await openAi();
 await page.fill('.odx-pop .odx-ai-q', 'What should this say?');
 await page.press('.odx-pop .odx-ai-q', 'Enter');
-await page.waitForTimeout(400);
+await settled(page);
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, clip: { x: 0, y: 0, width: 1300, height: 520 } });
 await click('Replace selection');
-await page.waitForTimeout(300);
+await settled(page);
 const asked3 = await page.evaluate(() => window.aiAsked.at(-1));
 const saved3 = strFromU8(unzipSync(new Uint8Array(await page.evaluate(async () => Array.from(await window.odx.save()))))['word/document.xml']);
 check(asked3.action === 'ask' && asked3.prompt === 'What should this say?' && asked3.text === 'Second' && /<w:ins [^>]*w:author="AI"[^>]*>[\s\S]*?The answer\./.test(saved3),
@@ -86,10 +86,10 @@ check(asked3.action === 'ask' && asked3.prompt === 'What should this say?' && as
 await openAi();
 await page.fill('.odx-pop .odx-ai-q', 'Anything?');
 await page.press('.odx-pop .odx-ai-q', 'Enter');
-await page.waitForTimeout(400);
+await settled(page);
 await page.focus('.odx-pop .odx-ai-ask .odx-item');
 await page.keyboard.press('Escape');
-await page.waitForTimeout(200);
+await settled(page);
 const esc = await page.evaluate(() => ({ hidden: document.querySelector('.odx-pop').hidden, expanded: document.querySelector('button[title^="AI writing"]').getAttribute('aria-expanded'), focus: document.activeElement?.title?.slice(0, 10) }));
 check(esc.hidden && esc.expanded === 'false' && esc.focus === 'AI writing', `Esc closes the AI panel, back on its button (${JSON.stringify(esc)})`);
 
@@ -98,7 +98,7 @@ const before = await page.evaluate(() => window.odx.view.state.doc.textContent);
 await openAi();
 await page.fill('.odx-pop .odx-ai-q', 'please fail');
 await page.press('.odx-pop .odx-ai-q', 'Enter');
-await page.waitForTimeout(400);
+await settled(page);
 const errText = await page.evaluate(() => document.querySelector('.odx-pop [role=status]')?.textContent);
 const after = await page.evaluate(() => window.odx.view.state.doc.textContent);
 check(/quota reached/.test(errText || '') && before === after, `a model's error is said (${errText})`);
