@@ -57,7 +57,8 @@ for (const [weight, style] of FACES) {
   fs.copyFileSync(path.join(caladea, `Caladea-${styled.replace(/ /g, '')}.woff2`), path.join(out, 'files', file));
   rules.push(`@font-face { font-family: 'Caladea'; font-style: ${style}; font-weight: ${weight}; font-display: swap; src: local('Caladea${styled === 'Regular' ? '' : ' ' + styled}'), local('Caladea-${styled.replace(/ /g, '')}'), url('./files/${file}') format('woff2'); }`);
 }
-const apache = fs.readFileSync(path.resolve('node_modules/typescript/LICENSE.txt'), 'utf8').trim();
+// (The Apache License's text, from TypeScript's package: LICENSE.txt up to 5.x, LICENSE from 7.)
+const apache = fs.readFileSync(['LICENSE', 'LICENSE.txt'].map((n) => path.resolve('node_modules/typescript', n)).find((f) => fs.existsSync(f)), 'utf8').trim();
 licenses.push(`## Caladea (Caladea 1.002, Copyright (c) 2012 Huerta Tipografia; from Google's crosextrafonts-20130214)
 
 Licensed under the Apache License, Version 2.0:

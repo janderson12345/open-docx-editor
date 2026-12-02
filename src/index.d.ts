@@ -138,7 +138,7 @@ export interface DocxEditorApi {
   /** Word's Update Fields for the body (page numbers, PAGEREF, REF, STYLEREF, the table of contents): how many changed. */
   updateFields(): number;
   /** An agent's view of the open document: its edits are tracked changes under `author` ('AI') in this editor. */
-  agent(options?: { author?: string }): import('./agent').AgentDocument;
+  agent(options?: { author?: string }): import('./agent.js').AgentDocument;
   save(): Uint8Array;
   download(fileName?: string): void;
   /** The pages as a PDF (needs the `pdf` option). */

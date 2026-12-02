@@ -1,4 +1,4 @@
-import type { DocxEditorApi, MountOptions } from './index';
+import type { DocxEditorApi, MountOptions } from './index.js';
 
 /** What a WOPI host's CheckFileInfo says about the file and this user (the fields the editor reads, and any others). */
 export interface WopiFileInfo {
@@ -40,7 +40,7 @@ export interface WopiDocument {
 /** CheckFileInfo, GetFile and Lock for a WOPI host's file. `src` is its WOPI URL (https, or http on localhost). */
 export function openWopi(src: string, accessToken: string, options?: { fetch?: typeof fetch; lock?: boolean; lockRefreshMs?: number; onLockError?: (error: WopiError) => void }): Promise<WopiDocument>;
 
-export interface WopiEditorOptions extends MountOptions {
+export interface WopiEditorOptions extends Omit<MountOptions, 'onError'> {
   src: string;
   accessToken: string;
   /** Saved this long after editing stops (ms; 2000). 0: only with Ctrl+S or save(). */
