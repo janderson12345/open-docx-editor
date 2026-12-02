@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.2 (2026-12-02)
+
+open-metric-fonts 1.2 (14 more Microsoft families), ready signals for hosts and tests (`whenSettled()`, `odx-settled`,
+`odx-find`), PDF export and Print that wait for the pages to settle, the dependencies brought up to date, and more of
+Word's font rules: lines within 1px of Word's prints of about 4,000 real-world documents went from 91.5% to 91.7%
+(781,025 lines); on the 151-document set, 99.3%.
 
 - **open-metric-fonts 1.2.0**: 14 more Microsoft families drawn in metric-compatible open fonts where the computer
   lacks them: Segoe UI with its Light, Semilight, Semibold and Black weights, Segoe UI Symbol, Calibri Light, Consolas,
@@ -37,6 +42,9 @@
   the browser's fallback.
 - **Italic Segoe UI Semibold's line height**: its italic face's own, slightly taller line, as Word sets it (a page of
   italic Semibold text had come out 2-3px short).
+- **Checkbox lines in print**: a line opening with a checkbox in a taller font (Segoe UI Symbol) before text in
+  another prints at its line's own baseline, not the paragraph font's, and checkbox lists beside Times New Roman no
+  longer drift a little lower each line.
 
 ## 0.9.1 (2026-11-27)
 

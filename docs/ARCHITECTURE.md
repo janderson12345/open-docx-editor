@@ -109,7 +109,9 @@ written and its password checked in the file), `bin/odx-mcp.mjs` (the MCP server
 2. The paragraph pass (`editor.js`) recomputes the decorations of the paragraphs that changed.
 3. After the browser lays the column out, `pages.js` measures it, moves page-starting lines and rows to their
    pages with spacers (decorations, never document content), and draws sheets, headers and footers behind the text.
-4. Printing or PDF export: `printlines.js` places each line exactly; `pdf.js` reads the same positions.
+4. Printing or PDF export: both first wait for the pages to settle (`pages.js` `settle()`: fonts loaded, a long document
+   laid out in full; the API's `whenSettled()`), then `printlines.js` places each line exactly; `pdf.js` reads the same
+   positions.
 5. Saving: `docx.js` writes `document.xml` (and any changed header, footer, note, comment or chart part) into the
    package; every other part goes out as it came in.
 
@@ -133,7 +135,7 @@ and resize images, paragraph spacing/indent UI, tab stops, borders and shading, 
 with conditional formatting, theme colours, section breaks and columns, comments shown.
 Build a corpus of real-world documents (with permission) and track fidelity per feature.
 
-**Phase 3: exact page layout (done: 99.0% of lines within 1px of Word on 151 documents; see docs/LAYOUT.md).** A layout layer that measures the laid-out lines,
+**Phase 3: exact page layout (done: 99.3% of lines within 1px of Word on 151 documents; see docs/LAYOUT.md).** A layout layer that measures the laid-out lines,
 paginates with widow/orphan control, keep-with-next and table row splitting, and positions
 headers, footers and footnotes per page; render pages as separate sheets. This is the largest
 piece.

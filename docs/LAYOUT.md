@@ -11,7 +11,7 @@ comments say *why* a rule exists; this file says what the rules are and how to c
 - **Comparison:** the text lines of both PDFs are extracted, matched in order, and compared on the same page. A line
   counts as matching when its baseline is within 1px of Word's. Reported: page counts, lines on the same page, lines
   within 1px, and "steps" (the distance between consecutive lines, within 1px).
-- **Where it stands:** the 151 documents: every page count right, 99.0% of lines within 1px. The corpus: 97.7%.
+- **Where it stands:** the 151 documents: every page count right, 99.3% of lines within 1px. The corpus: 97.7%.
 - **Rule for changes:** a change to layout or print is kept only when the full comparison doesn't get worse overall,
   and its comment says what it fixed. Fitted constants (a font's print offset) say which measurement they came from.
 - The tools (print with Word, print with Edge, extract lines, compare) live in `tools/word-compare`; see
@@ -110,9 +110,23 @@ comments say *why* a rule exists; this file says what the rules are and how to c
   (`editor/widths.js`, `fakeBold`). `test/fixtures/semibold-bold.docx` holds Word's line ends, checked in
   `test/features.mjs`. The heavier drawing is left to the browser's own faked bold, whose stroke weight was not
   matched to Word's.
+- A face whose own line differs from its family's regular face takes its own for its text: Segoe UI Semibold Italic's
+  hhea line gap (9 units, which the regular face lacks) makes italic Semibold lines 1.3345em, not 1.3301em. Of the
+  fonts the editor sizes lines by, it is the only one whose faces differ so (`ooxml/props.js`, `italicLine`).
+- Text in a symbol-charset font (Symbol, Wingdings, Webdings...) breaks between any two characters, before punctuation
+  too, and a space that doesn't fit goes to the start of the next line, as wide as it is (`line-break: anywhere`,
+  `white-space: break-spaces`).
+- Word sets a character only in a font whose character map has it. What Segoe UI Symbol lacks it draws in Calibri
+  (Latin Extended, Cyrillic), else Arial (Greek Extended, combining marks); the browser built such letters from the
+  font's own base letter and combining accent, wider than Calibri's. Segoe UI Symbol's lines are placed as Segoe UI's.
+  Its numbers count only where a document names it: as the stand-in for a missing Arial Unicode MS it set table cells
+  low.
 
 **Print**
 - Each font has a fixed print baseline offset (a pixel amount, not a share of the em), fitted on Word's PDFs.
+- A run in a tall font (Segoe UI Symbol, Segoe UI) opening a line sets that line's height in the browser, so the
+  print shift is measured at that run's own line height, not the paragraph's (a checkbox before Arial text in a
+  Calibri paragraph printed 1.5px low).
 - Sections with different page sizes print each page as its own named @page.
 
 **Fields** (Word's PDFs of `test/fixtures/fields.docx`, as saved and with its fields updated)
@@ -192,6 +206,11 @@ document in Word 2003's mode, with the rule and without it: `test/fixtures/mkcom
 
 - Text after a floating table that leaves a narrow gap beside it (under an inch): Word sets the text in that gap.
 - A line holding superscript and subscript can break a word earlier than Word's.
+- Letters drawn in a fallback font (Segoe UI Symbol's missing ones in Calibri) make Word's line taller by the
+  fallback's descent; the browser's don't. Text in a symbol font with letters outside Latin-1 (Greek, Cyrillic,
+  Central European): Word draws each in the symbol font by its byte in the script's Windows code page; here they are
+  drawn in Arial. Segoe UI Semibold Italic with kerning on comes out about 1% tighter than Word's.
+- A Segoe UI Symbol checkbox opening an Arial line prints about 1px under Word's (beside Times New Roman, at Word's).
 
 - A full-width anchored picture whose following text Word places about 56px lower than the anchor's empty
   paragraphs explain.
