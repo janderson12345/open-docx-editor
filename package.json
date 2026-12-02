@@ -113,6 +113,7 @@
     "@angular/compiler": "^22.2.5",
     "@angular/core": "^22.2.5",
     "@angular/platform-browser": "^22.2.5",
+    "@y/websocket-server": "0.1.1",
     "axe-core": "^4.10.2",
     "docx": "^9.13.0",
     "esbuild": "^0.28.2",
@@ -127,7 +128,7 @@
     "typescript": "7.0.2",
     "vue": "^3.5.45",
     "ws": "^8.22.1",
-    "y-websocket": "1.5",
+    "y-websocket": "3.1.0",
     "zone.js": "^0.16.3"
   },
   "bin": {

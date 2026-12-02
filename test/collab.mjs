@@ -12,7 +12,7 @@ import path from 'node:path';
 import { launchOptions } from './browser.mjs';
 
 const require = createRequire(import.meta.url);
-const { setupWSConnection } = require('y-websocket/bin/utils');
+const { setupWSConnection } = require('@y/websocket-server/utils'); // (y-websocket 1's bin/utils, its own package since 2)
 
 const out = path.resolve('test/out/collab');
 fs.mkdirSync(out, { recursive: true });
