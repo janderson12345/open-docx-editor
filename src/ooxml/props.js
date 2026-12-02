@@ -534,13 +534,16 @@ export function fontStack(name) {
   // (Before the generic family at the end; ahead of a stand-in that is only a guess at the font's widths.)
   const parts = stack.split(', ');
   const guess = parts.indexOf(quoted(SUBST[key]));
-  parts.splice(GUESSED.has(SUBST[key]) && guess > 0 ? guess : parts.length - 1, 0, quoted(omf));
+  parts.splice(GUESSED.has(key) && guess > 0 ? guess : parts.length - 1, 0, quoted(omf));
   return parts.join(', ');
 }
-// Editor stand-ins that only approximate a font: the open-metric-fonts one (its own widths) goes ahead of them where the
-// host loads it. Aptos Narrow as Arial Narrow came out 6.5% narrow (a 12pt word 42.7pt wide, 45.5pt in Word's PDF, as
-// Aptos Narrow's own widths give): sample 0577's lines took a word or two more than Word's on every page.
-const GUESSED = new Set(['odx-aptos-narrow']);
+// Fonts whose editor stand-in only approximates them: the open-metric-fonts one (its own widths) goes ahead of it where
+// the host loads it. Aptos Narrow as Arial Narrow came out 6.5% narrow (a 12pt word 42.7pt wide, 45.5pt in Word's PDF, as
+// Aptos Narrow's own widths give): sample 0577's lines took a word or two more than Word's on every page. Calibri Light's
+// stand-in is Calibri's (Carlito, at Carlito's weight and widths), and Consolas's is Liberation Mono shrunk to its
+// advance (odx-consolas: other letter shapes and height); open-metric-fonts 1.2 has both at their own widths and weight.
+// (Keyed by the font's name: Carlito is Calibri's own metric-compatible stand-in.)
+const GUESSED = new Set(['Aptos Narrow', 'Calibri Light', 'Consolas']);
 
 // Names Windows itself maps to another font (its FontSubstitutes), which Word prints in that font: "Times" is Times New
 // Roman in Word's PDFs, where the browser's "Times" is another face with shorter lines (1.11 em, not 1.15).
@@ -639,9 +642,8 @@ function baseStack(name) {
 
 // Fonts the browser doesn't find by their family name, only by their full name: Windows lists these as families of
 // their own, as Word does, but Edge files them under another family ("Segoe UI" at weight 350 and so on) and draws the
-// next font in the stack. The samples' font names Edge finds only so, besides faces named as fonts. (Only these: a
-// local() rule for every name the browser lacks, Aptos among them, put the SmartArt check's late stand-in font out of
-// step with the redraw it waits for.)
+// next font in the stack. The samples' font names Edge finds only so, besides faces named as fonts. (Only these: with a
+// local() rule for every name the browser lacked, two SmartArt checks in test/textboxes.mjs failed; why wasn't traced.)
 const FULL_NAME_ONLY = new Set(['segoe ui semilight', 'arial rounded mt bold', 'franklin gothic medium cond']);
 // That font alone, as a family of its own ("odx-local Segoe UI Semilight": the installed face by its full name, and
 // its italic where there is one), or nothing where the browser has the family or there's no DOM.

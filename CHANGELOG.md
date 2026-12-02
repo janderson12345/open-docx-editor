@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **open-metric-fonts 1.2.0**: 14 more Microsoft families drawn in metric-compatible open fonts where the computer
+  lacks them: Segoe UI with its Light, Semilight, Semibold and Black weights, Segoe UI Symbol, Calibri Light, Consolas,
+  Arial Black, Symbol, Wingdings, Wingdings 2, Wingdings 3 and Webdings (165 families in all). Calibri Light and
+  Consolas are drawn in these ahead of the editor's own approximations (Carlito, and Liberation Mono shrunk to
+  Consolas's advance), as Aptos Narrow already was. Hosts serving their own copy (`fonts.omf`) should update it to 1.2.0.
+- **Fonts Edge finds only by full name**: Segoe UI Semilight, Arial Rounded MT Bold and Franklin Gothic Medium Cond
+  are found where installed, rather than drawn in the fallback; Segoe UI's Light, Semilight, Semibold and Black weights
+  get its line height and baseline.
+- **Symbol fonts break lines anywhere**: text in Symbol, Wingdings, Webdings and the like breaks between any two
+  characters, as Word breaks it.
+
 ## 0.9.1 (2026-11-27)
 
 More layout fixes from comparing the editor with Word's prints of about 4,000 real-world documents: lines placed

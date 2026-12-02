@@ -245,9 +245,10 @@ editor lays text out in the fonts installed on the computer, as Word does, and u
   names documents use for them), and for Aptos and Aptos Display, Morrow Sans's letters (open-metric-fonts' Aptos) fitted
   to the widths Word's prints give Aptos. Open-licensed (SIL Open Font License, Apache License 2.0; Latin and Latin Extended).
 - **The rest of the Microsoft fonts**, from [open-metric-fonts](https://github.com/open-metric-fonts/open-metric-fonts):
-  open fonts (SIL Open Font License) with the widths and line spacing of 151 Microsoft font families the stand-ins
+  open fonts (SIL Open Font License) with the widths and line spacing of 165 Microsoft font families the stand-ins
   above don't cover: Grandview, Seaford, Tenorite, Skeena, Bierstadt, Avenir Next LT Pro, Aptos's other weights,
-  Aptos Narrow, Serif and Mono, Bahnschrift, Sitka, Century Gothic, Garamond, Franklin Gothic, the Lucida family and
+  Aptos Narrow, Serif and Mono, Segoe UI and its weights, Calibri Light, Consolas, Arial Black, Symbol, Wingdings,
+  Webdings, Bahnschrift, Sitka, Century Gothic, Garamond, Franklin Gothic, the Lucida family and
   more. The editor draws a font in its open-metric-fonts stand-in where the computer lacks it, and lays its lines out
   at the original's line height. Each loads from npm's `@open-metric-fonts/<package>` on jsDelivr (pinned to a release),
   only when a document uses that font, one file per alphabet the text needs; or from your own copy (`fonts.omf`, below).
@@ -299,16 +300,16 @@ only `'self'`.
 
    And the open-metric-fonts fonts. The simplest is the release's web bundle, every family in one zip: its folder
    holds each package as `<package>/files/`, as the editor looks for them. Use the version the editor was made with
-   (`OMF_VERSION`, exported by the package; 1.1.0 for this release):
+   (`OMF_VERSION`, exported by the package; 1.2.0 for this release):
 
    ```bash
-   curl -LO https://github.com/open-metric-fonts/open-metric-fonts/releases/download/v1.1.0/open-metric-fonts-web-1.1.0.zip
-   unzip -q open-metric-fonts-web-1.1.0.zip && mkdir -p public/docx-fonts/omf && cp -R open-metric-fonts-web-1.1.0/. public/docx-fonts/omf/
+   curl -LO https://github.com/open-metric-fonts/open-metric-fonts/releases/download/v1.2.0/open-metric-fonts-web-1.2.0.zip
+   unzip -q open-metric-fonts-web-1.2.0.zip && mkdir -p public/docx-fonts/omf && cp -R open-metric-fonts-web-1.2.0/. public/docx-fonts/omf/
    ```
 
    ```powershell
-   Invoke-WebRequest https://github.com/open-metric-fonts/open-metric-fonts/releases/download/v1.1.0/open-metric-fonts-web-1.1.0.zip -OutFile omf-web.zip
-   Expand-Archive omf-web.zip -DestinationPath . ; robocopy open-metric-fonts-web-1.1.0 public\docx-fonts\omf /E
+   Invoke-WebRequest https://github.com/open-metric-fonts/open-metric-fonts/releases/download/v1.2.0/open-metric-fonts-web-1.2.0.zip -OutFile omf-web.zip
+   Expand-Archive omf-web.zip -DestinationPath . ; robocopy open-metric-fonts-web-1.2.0 public\docx-fonts\omf /E
    ```
 
    (About 70 MB on disk, every family and alphabet; a browser still downloads only the files a document needs. Check
@@ -316,7 +317,7 @@ only `'self'`.
    npm installs it:
 
    ```bash
-   npm install @open-metric-fonts/overlook@1.1.0 @open-metric-fonts/morrow-sans@1.1.0   # ... the packages you want
+   npm install @open-metric-fonts/overlook@1.2.0 @open-metric-fonts/morrow-sans@1.2.0   # ... the packages you want
    mkdir -p public/docx-fonts/omf && cp -R node_modules/@open-metric-fonts/. public/docx-fonts/omf/
    ```
 

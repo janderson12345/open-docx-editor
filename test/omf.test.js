@@ -42,6 +42,14 @@ test('a font missing from the computer: the open stand-in after the font and the
   assert.match(fontStack('Aptos'), /^"Aptos", "odx-aptos", "odx-omf Aptos", sans-serif$/);
   // Aptos Narrow's own stand-in (Arial Narrow) is only a guess at its widths: the open one, with Aptos Narrow's, first.
   assert.equal(fontStack('Aptos Narrow'), '"Aptos Narrow", "odx-omf Aptos Narrow", "odx-aptos-narrow", sans-serif');
+  // So Calibri Light's (Calibri's Carlito) and Consolas's (Liberation Mono shrunk to its advance); Calibri keeps Carlito.
+  assert.match(fontStack('Calibri Light'), /^"Calibri Light", "odx-omf Calibri Light", "Carlito"/);
+  assert.match(fontStack('Consolas'), /^"Consolas", "odx-omf Consolas", "odx-consolas"/);
+  assert.match(fontStack('Calibri'), /^"Calibri", "Carlito"/);
+  // Families new in 1.2: Segoe UI and its weights, Arial Black, and the symbol fonts.
+  for (const n of ['Segoe UI', 'Segoe UI Semilight', 'Segoe UI Symbol', 'Arial Black', 'Symbol', 'Wingdings', 'Wingdings 2', 'Wingdings 3', 'Webdings']) {
+    assert.ok(fontStack(n).includes(`"odx-omf ${n}"`), `${n}: ${fontStack(n)}`);
+  }
   // A font named in another case, and one it doesn't cover.
   assert.match(fontStack('GRANDVIEW'), /"odx-omf Grandview"/);
   assert.equal(fontStack('Comic Sans MS'), '"Comic Sans MS", sans-serif');
