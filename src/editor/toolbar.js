@@ -506,12 +506,12 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
   };
 
   const b = {
-    bold: btn(el('b', {}, 'B'), 'Bold (Ctrl+B)', cmd.toggle('bold')),
-    italic: btn(el('i', {}, 'I'), 'Italic (Ctrl+I)', cmd.toggle('italic')),
-    underline: btn(el('u', {}, 'U'), 'Underline (Ctrl+U)', cmd.toggle('underline')),
-    strike: btn(el('s', {}, 'ab'), 'Strikethrough', cmd.toggle('strike')),
-    sub: btn(el('span', {}, 'x', el('sub', {}, '2')), 'Subscript', (s, d) => cmd.setMark('vertAlign', cmd.markValue(s, 'vertAlign') === 'subscript' ? null : { val: 'subscript' })(s, d)),
-    sup: btn(el('span', {}, 'x', el('sup', {}, '2')), 'Superscript', (s, d) => cmd.setMark('vertAlign', cmd.markValue(s, 'vertAlign') === 'superscript' ? null : { val: 'superscript' })(s, d)),
+    bold: btn(el('b', { 'data-ico': 'B' }), 'Bold (Ctrl+B)', cmd.toggle('bold')),
+    italic: btn(el('i', { 'data-ico': 'I' }), 'Italic (Ctrl+I)', cmd.toggle('italic')),
+    underline: btn(el('u', { 'data-ico': 'U' }), 'Underline (Ctrl+U)', cmd.toggle('underline')),
+    strike: btn(el('s', { 'data-ico': 'ab' }), 'Strikethrough', cmd.toggle('strike')),
+    sub: btn(el('span', { 'data-ico': 'x' }, el('sub', { 'data-ico': '2' })), 'Subscript', (s, d) => cmd.setMark('vertAlign', cmd.markValue(s, 'vertAlign') === 'subscript' ? null : { val: 'subscript' })(s, d)),
+    sup: btn(el('span', { 'data-ico': 'x' }, el('sup', { 'data-ico': '2' })), 'Superscript', (s, d) => cmd.setMark('vertAlign', cmd.markValue(s, 'vertAlign') === 'superscript' ? null : { val: 'superscript' })(s, d)),
     left: btn('⫷', 'Align left (Ctrl+L)', cmd.setAlign('left')),
     center: btn('☰', 'Center (Ctrl+E)', cmd.setAlign('center')),
     right: btn('⫸', 'Align right (Ctrl+R)', cmd.setAlign('right')),
