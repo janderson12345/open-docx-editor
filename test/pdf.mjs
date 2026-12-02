@@ -25,12 +25,16 @@ for (const f of fs.readdirSync('test/fixtures').filter((n) => n.endsWith('.docx'
   await page.setInputFiles('input[type=file]', `test/fixtures/${f}`);
   await page.waitForFunction((n) => window.odx?.fileName === n, f);
   await page.waitForTimeout(1500);
-  // Then until the pages stop changing (a second with the same count, ten at most): a late pass can still repaginate
-  // (contents-long-document on Linux, where its fonts are stand-ins: 35 sheets for 2s, then 32), and the export draws
-  // the sheets as they are when it runs.
+  // Then the pages laid out, the fonts they asked for loaded, and the pages unchanged for 2.5s (15s at most): a font
+  // that arrives after the first layout lays the pages out again, up to 2s later, and the export draws the sheets as
+  // they are when it runs. (contents-long-document on Linux: 35 sheets laid out in the fallback font, Liberation Serif
+  // requested then, 32 sheets about 2s after it loaded; a fixed wait exported one or the other by the browser's speed.)
+  await page.waitForFunction(() => document.querySelectorAll('.odx-sheets > .odx-sheet').length > 0, null, { timeout: 15000 });
   await page.evaluate(async () => {
     const count = () => document.querySelectorAll('.odx-sheets > .odx-sheet').length;
-    for (let last = count(), same = 0, t = 0; same < 1000 && t < 10000; t += 100) {
+    await new Promise((r) => setTimeout(r, 300));
+    await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]);
+    for (let last = count(), same = 0, t = 0; same < 2500 && t < 15000; t += 100) {
       await new Promise((r) => setTimeout(r, 100));
       const n = count();
       same = n === last ? same + 100 : 0;
