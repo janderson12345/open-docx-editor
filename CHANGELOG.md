@@ -16,7 +16,11 @@
 - **Ribbon buttons' names match what they show** (WCAG 2.5.3, label in name): icon glyphs such as A⁺, ab and Ω are
   drawn by CSS rather than as text in the button, so screen readers and speech input use the button's name alone.
 - **Dependencies**: development tools updated for two advisories (cross-spawn, ws; neither in the published package),
-  and the rest to the latest within their ranges, among them prosemirror-view 1.44 and Playwright 1.65.
+  and the rest to the latest within their ranges, among them prosemirror-view 1.44 and Playwright 1.65. y-prosemirror
+  1.3 (from 1.2) for co-editing. For development: eslint 10, TypeScript 7, React 19 and y-websocket 3.
+- **Type declarations for Node's ESM resolution**: `open-docx-editor/wopi`'s and the `agent()` method's types load
+  under `moduleResolution: "nodenext"` (their imports lacked `.js`), and `WopiEditorOptions` compiles with the
+  library's own declarations checked (its `onError` didn't fit `MountOptions`').
 - **PDF export and Print right after opening**: they wait for the fonts the pages asked for and lay out a long
   document in full first, so they draw the pages as they settle (a long document had exported its 35 pages drawn from
   estimates, not its 32).
