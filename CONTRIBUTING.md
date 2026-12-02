@@ -36,6 +36,11 @@ CI (`.github/workflows/ci.yml`) runs all of the above on every push and pull req
   private test document by its label (`sample S078`), never by its name.
 - **One concern per change**, with a test where one fits: `test/*.test.js` for reading and saving, the browser suites
   (`test/*.mjs`) for what needs a page.
+- **Browser tests wait for the editor, not for a fixed time.** After opening a document or changing it, wait for
+  `settled(page)` in `test/browser.mjs` (the editor's `whenSettled()` plus two frames). For Find, wait for the
+  `odx-find` event. A fixed `waitForTimeout` passes on a fast machine and fails on a loaded CI runner. Keep a fixed
+  wait only where the editor itself waits on a timer it sends no signal for: the 500ms that groups edits into one undo
+  step, the double-click time, the IME's composition end, and the draft autosave.
 - Match the surrounding code: naming, comment density, two-space indents (`.editorconfig`). Keep new lines to about
   120 characters (most are; some older ones run longer).
 
