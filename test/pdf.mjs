@@ -25,6 +25,18 @@ for (const f of fs.readdirSync('test/fixtures').filter((n) => n.endsWith('.docx'
   await page.setInputFiles('input[type=file]', `test/fixtures/${f}`);
   await page.waitForFunction((n) => window.odx?.fileName === n, f);
   await page.waitForTimeout(1500);
+  // Then until the pages stop changing (a second with the same count, ten at most): a late pass can still repaginate
+  // (contents-long-document on Linux, where its fonts are stand-ins: 35 sheets for 2s, then 32), and the export draws
+  // the sheets as they are when it runs.
+  await page.evaluate(async () => {
+    const count = () => document.querySelectorAll('.odx-sheets > .odx-sheet').length;
+    for (let last = count(), same = 0, t = 0; same < 1000 && t < 10000; t += 100) {
+      await new Promise((r) => setTimeout(r, 100));
+      const n = count();
+      same = n === last ? same + 100 : 0;
+      last = n;
+    }
+  });
   const sheets = await page.evaluate(() => [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((s) => { const r = s.getBoundingClientRect(); return [r.width, r.height]; }));
   const bytes = Buffer.from(await page.evaluate(async () => [...await window.odx.exportPdf()]));
   fs.writeFileSync(path.join(outDir, f.replace(/\.docx$/, '.pdf')), bytes);
