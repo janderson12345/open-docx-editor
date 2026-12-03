@@ -173,7 +173,14 @@ export function mixedLines(el, host) {
   }
   // (A line holding an East Asian symbol to a 64th of a pixel: a form of 25 check-box lines at 0.02 to 0.05px each
   // ended its page a pixel low, with nothing else in it off.)
-  if (Math.abs(bt + bb - word) <= (gs.some((g) => g.east) ? 0.008 : 0.05)) return null;
+  // Left as it is only where its baseline is Word's too, not just its height: a Segoe UI Symbol check box opening an
+  // 8pt Arial line makes the browser's line as tall as Word's, its baseline 1px lower (Word's PDFs of generated
+  // documents at single, 1.15 and double spacing: 0.9-1.06px low; 82 samples' check-box lists, 0.85-1.1px). (Runs in
+  // more than one font or size, that is: a paragraph in one font with a run of spaces in another is sized and shifted
+  // as one font's, which baseline.js's offsets were fitted on; given Word's boxes, a sample's lines printed 0.9px high.)
+  const tol = gs.some((g) => g.east) ? 0.008 : 0.05;
+  const mixed = new Set(gs.map((g) => g.word)).size > 1;
+  if (Math.abs(bt + bb - word) <= tol && (!mixed || Math.abs(bt - max('T')) <= tol)) return null;
   // Under "multiple" spacing the extra goes below the line's lowest foot, from its tallest font: each run's box reaches
   // its own extra below the paragraph's main text's foot (the runs most of its text is in), which the runs' own lines
   // nearly always share, so a line's foot comes out as Word's.

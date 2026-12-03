@@ -88,3 +88,16 @@ const shBody = [
   files['word/styles.xml'] = strToU8(styles);
   fs.writeFileSync(new URL('./shadow-lines.docx', import.meta.url), zipSync(files));
 }
+
+// - checkbox-lines.docx: 8pt Arial lines at 1.15 (w:line="276"): a plain line, a line opening with a Segoe UI Symbol
+//   check box (U+2610) and a tab, a plain line. The browser makes the box's line as tall as Word's, its baseline 1px
+//   lower; Word's PDFs (generated in Word, 2026-12-02): the box line's baseline 15.52px under the line before, the line
+//   after 14.88px under it (mixlines.js).
+{
+  const A = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="16"/>';
+  const S = '<w:rFonts w:ascii="Segoe UI Symbol" w:hAnsi="Segoe UI Symbol"/><w:sz w:val="16"/>';
+  const p = (runs) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="276" w:lineRule="auto"/><w:rPr>${A}</w:rPr></w:pPr>${runs}</w:p>`;
+  const r = (rpr, t) => `<w:r><w:rPr>${rpr}</w:rPr>${t}</w:r>`;
+  const plain = (n) => p(r(A, `<w:t>Plain line ${n} Abcdefg</w:t>`));
+  make('checkbox-lines.docx', plain(1) + p(r(S, '<w:t>☐</w:t>') + r(A, '<w:tab/><w:t>Line with a box Abcdefg</w:t>')) + plain(3), sect(false, 0));
+}

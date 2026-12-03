@@ -2233,6 +2233,26 @@ await settled(page);
 const hfH = await page.evaluate(() => ['.odx-header p', '.odx-footer p'].map((s) => { const p = document.querySelector(s); return p ? [+p.getBoundingClientRect().height.toFixed(2), p.dataset.odxMix === '1'] : null; }));
 const hfWant = [17.111, 16.366].map((pt) => +(pt * 4 / 3).toFixed(2));
 check(hfH.every((x, i) => x && x[1] && Math.abs(x[0] - hfWant[i]) < 0.15), `header and footer lines of mixed sizes as tall as Word's (${JSON.stringify(hfH)}, want ${JSON.stringify(hfWant)})`);
+// A Segoe UI Symbol check box opening an 8pt Arial line at 1.15: the browser's line is as tall as Word's, its baseline
+// 1px lower, so it gets Word's boxes too (mixlines.js; mkspacing.mjs, Word's PDFs: the box line's baseline 15.52px under
+// the plain line before, the next 14.88px under it). Printed baselines, each line's Arial text.
+await open('checkbox-lines.docx');
+await page.emulateMedia({ media: 'print' });
+await settled(page);
+const boxBase = await page.evaluate(() => [...document.querySelectorAll('.odx-content > p')].slice(0, 3).map((p) => {
+  const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  let t = w.nextNode();
+  while (t && !/Abcdefg/.test(t.data)) t = w.nextNode();
+  const i = document.createElement('i');
+  i.style.cssText = 'display:inline-block;width:0;height:0';
+  t.parentElement.append(i);
+  const y = i.getBoundingClientRect().top;
+  i.remove();
+  return [y, p.dataset.odxMix === '1'];
+}));
+await page.emulateMedia({ media: 'screen' });
+const boxGaps = boxBase.length === 3 ? [+(boxBase[1][0] - boxBase[0][0]).toFixed(2), +(boxBase[2][0] - boxBase[1][0]).toFixed(2)] : null;
+check(boxGaps && boxBase[1][1] && Math.abs(boxGaps[0] - 15.52) < 0.35 && Math.abs(boxGaps[1] - 14.88) < 0.35, `a Segoe UI Symbol check box's 8pt Arial line on Word's baseline (${JSON.stringify(boxGaps)}, want [15.52,14.88])`);
 // A large document (over 1,500 blocks: those far off screen skip layout) still gets its line heights fixed (lhfix.js):
 // its probes are laid out, as many of its paragraphs fixed as in the same lines in a document a quarter as long.
 // (Large as it opens: once drawn and the browser idle, it is laid out in full, pages.js, and no longer marked so.)
