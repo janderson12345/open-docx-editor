@@ -51,9 +51,13 @@ function width(cs, px, text, caps = 'normal') {
 // The design width of `text` at `px`, scaled from a large size. From 100px, unless the browser sets advances on whole
 // pixels even there (Chromium on Linux: Carlito's space 23px at 100px, for 22.66), when 1000px is taken; where 100px
 // is already exact, as in Edge on Windows, it stays the one, so those corrections are the same as they were.
+// (NaN when a reading is no width at all: a browser that laid nothing out for the probe. In a background tab of an
+// embedded Chromium the large sizes measured 0, the design width came out 0, and every character of a Cambria paragraph
+// was given minus its own width: 347 characters on one line of 576px.)
 function designWidth(m, text, px) {
   const a = width(m, 100, text) / 100;
   const b = width(m, 1000, text) / 1000;
+  if (!(a > 0 && b > 0)) return NaN;
   return (Math.abs(a / b - 1) > 5e-4 ? b : a) * px;
 }
 function isHinted(cs) {
@@ -62,11 +66,16 @@ function isHinted(cs) {
     const px = parseFloat(cs.fontSize);
     const at = width(cs, px, REF);
     const scaled = designWidth(cs, REF, px);
+    if (!(at > 0 && scaled > 0)) return false; // (not measurable now: not kept, asked again next time)
     // (Edge's own cut of the size to 1/100px, sizeCss's business, is far under this.)
     hinted.set(k, Math.abs(at / scaled - 1) > 0.003);
   }
   return hinted.get(k);
 }
+// How far a hinted font's widths are ever off its design ones: Cambria 10pt 3.6% in Edge, a run of Carlito spaces on
+// Chromium for Linux 11% (whole pixels each). A reading further off than this is the probe's, not the font's: no
+// correction rather than one that crushes or spreads the text.
+const MAX_OFF = 0.25;
 
 // Bold over the Microsoft 365 cloud SemiBold and Demi families. They have no bold face (open-metric-fonts' stand-ins
 // neither: omf.js gives each a 400 face only), so Word fakes the Bold, and its PDFs show the faked text at the Regular's
@@ -149,7 +158,10 @@ let loads = 0;
 if (typeof document !== 'undefined' && document.fonts) document.fonts.addEventListener('loadingdone', () => { loads++; hinted.clear(); boxes.clear(); });
 const fontEpoch = () => loads;
 
-/** The letter spacing, px a character, that sets `text` in the font `cs` gives at Word's widths; 0 for none. */
+/**
+ * The letter spacing, px a character, that sets `text` in the font `cs` gives at Word's widths; 0 for none; null when
+ * the widths couldn't be measured now (no correction, and none kept: measured again at the next pass).
+ */
 function spacingFor(cs, text) {
   // A character scale (w:w): the run's text as wide as Word makes it, its width times the scale (scaleCss's
   // average-advance estimate made exact for this text: 150% Calibri lines came out a word short or long).
@@ -165,9 +177,12 @@ function spacingFor(cs, text) {
   const px = parseFloat(cs.fontSize);
   const actual = width(cs, px, text, smallCaps ? 'small-caps' : 'normal');
   let design = hinted ? designWidth(m, text, px) : fake ? width(m, px, text) : actual;
+  if (!(actual > 0 && design > 0)) return null;
+  if (hinted && !fake && !smallCaps && Math.abs(design / actual - 1) > MAX_OFF) return null;
   if (smallCaps) {
     const sc = (Math.round(px * 0.75 * 0.8 * 2) / 2) / 0.75;
     design = text.match(/\p{Ll}+|\P{Ll}+/gu).reduce((t, part) => t + (/\p{Ll}/u.test(part) ? width(m, sc, part.toUpperCase()) : width(m, px, part)), 0);
+    if (!(design > 0)) return null;
   }
   return Math.round(((design * scale - actual) / text.length) * 1e4) / 1e4;
 }
@@ -190,11 +205,13 @@ export function fixStoryWidths(root) {
     if (text.length < 2 && !(parseFloat(cs.getPropertyValue('--odx-w')) > 0)) continue; // (a single letter only when scaled: applyWidths)
     if (!parseFloat(cs.fontSize)) continue;
     const k = `${cs.fontStyle}|${cs.fontWeight}|${cs.fontFamily}|${cs.fontSize}|${cs.fontVariantCaps}|${cs.getPropertyValue('--odx-w')}|${text}`;
-    if (!storyMemo.has(k)) {
+    let ls = storyMemo.get(k);
+    if (ls === undefined) {
       if (storyMemo.size > 4000) storyMemo.clear();
-      storyMemo.set(k, spacingFor(cs, text));
+      const got = spacingFor(cs, text);
+      if (got !== null) storyMemo.set(k, got); // (unmeasurable now: no correction, measured again next time)
+      ls = got ?? 0;
     }
-    const ls = storyMemo.get(k);
     const v = ls ? `calc(var(--odx-csp, 0px) + ${ls}px)` : '';
     if (s.style.letterSpacing !== v && (ls || s.dataset.odxWfix)) { s.style.letterSpacing = v; if (ls) s.dataset.odxWfix = '1'; else delete s.dataset.odxWfix; }
   }
@@ -229,7 +246,7 @@ export function applyWidths(view) {
     const lh = mixedLine(host, cs);
     if (lh) style.push(`--odx-lhv:${lh}px`);
     const css = style.join(';');
-    remember(css);
+    if (ls !== null) remember(css); // (unmeasurable now: measured again at the next pass)
     if (css) decos.push(Decoration.inline(pos, pos + node.nodeSize, { class: 'odx-wfix', style: css }, { key: `w:${pos}:${node.nodeSize}:${css}` }));
     return false;
   });

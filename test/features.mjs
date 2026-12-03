@@ -3105,6 +3105,33 @@ for (const [f, want, what] of [
   check(bh != null && Math.abs(bh - 18.4) < 0.3, `a line of spaces and a tab is the paragraph mark's one line (${bh})`);
 }
 
+// A browser that lays out nothing for widths.js's probe at its large sizes (seen in a background tab of an embedded
+// Chromium: 0px) leaves the text at its own widths, not crushed (every Cambria paragraph of long.docx had gone onto one
+// line, its letters given minus their own width). Here the probe's 100 and 1000px readings are made 0.
+{
+  const p2 = await browser.newPage({ viewport: { width: 1300, height: 950 } });
+  p2.on('pageerror', (e) => errors.push(e.message));
+  await p2.addInitScript(() => {
+    const own = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const r = own.call(this);
+      return this.tagName === 'SPAN' && parseFloat(this.style.fontSize || (/\b(\d+(?:\.\d+)?)px\b/.exec(this.style.font) || [])[1]) >= 100 ? new DOMRect(r.x, r.y, 0, r.height) : r;
+    };
+  });
+  await p2.goto(`http://localhost:${server.address().port}/`);
+  await p2.waitForSelector('.odx-content p');
+  await p2.setInputFiles('input[type=file]', 'test/fixtures/long.docx');
+  await p2.waitForFunction(() => window.odx?.fileName === 'long.docx');
+  await settled(p2);
+  const crush = await p2.evaluate(() => {
+    const ls = [...document.querySelectorAll('.odx-content .odx-wfix')].map((s) => parseFloat((/\+ (-?[\d.]+)px/.exec(s.style.letterSpacing) || [])[1] || 0));
+    const p = [...document.querySelectorAll('.odx-content > p')].find((q) => q.textContent.length > 200);
+    return { worst: Math.min(0, ...ls), lines: p ? Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p.querySelector('.odx-t')).fontSize)) : 0, chars: p?.textContent.length };
+  });
+  check(crush.worst > -1 && crush.lines > 1, `text kept at its own widths when the width probe reads nothing (${JSON.stringify(crush)})`);
+  await p2.close();
+}
+
 check(!errors.length, `no page errors ${errors.join(' | ')}`);
 await browser.close();
 server.close();
