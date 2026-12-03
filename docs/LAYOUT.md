@@ -127,6 +127,9 @@ comments say *why* a rule exists; this file says what the rules are and how to c
 - A run in a tall font (Segoe UI Symbol, Segoe UI) opening a line sets that line's height in the browser, so the
   print shift is measured at that run's own line height, not the paragraph's (a checkbox before Arial text in a
   Calibri paragraph printed 1.5px low).
+- A line of runs in several fonts or sizes is given Word's boxes unless the browser's line matches Word's in height
+  and in where its baseline sits: a Segoe UI Symbol checkbox opening an 8pt Arial line makes a line as tall as Word's
+  with its baseline 1px lower (`editor/mixlines.js`).
 - Sections with different page sizes print each page as its own named @page.
 
 **Fields** (Word's PDFs of `test/fixtures/fields.docx`, as saved and with its fields updated)
@@ -210,7 +213,6 @@ document in Word 2003's mode, with the rule and without it: `test/fixtures/mkcom
   fallback's descent; the browser's don't. Text in a symbol font with letters outside Latin-1 (Greek, Cyrillic,
   Central European): Word draws each in the symbol font by its byte in the script's Windows code page; here they are
   drawn in Arial. Segoe UI Semibold Italic with kerning on comes out about 1% tighter than Word's.
-- A Segoe UI Symbol checkbox opening an Arial line prints about 1px under Word's (beside Times New Roman, at Word's).
 
 - A full-width anchored picture whose following text Word places about 56px lower than the anchor's empty
   paragraphs explain.
