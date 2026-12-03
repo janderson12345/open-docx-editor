@@ -2,6 +2,7 @@
 // editor over it (in a group of shapes, the box double-clicked). Clicking outside, Escape or Done puts the edited text back into the shape (and its
 // VML fallback copy), redraws it and makes the change one undoable step in the document.
 import { textSpansPlugin } from './textspans.js';
+import { keysAfterFocusPlugin } from './keyfocus.js';
 import { Plugin, EditorState, NodeSelection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { history, undo, redo } from 'prosemirror-history';
@@ -110,7 +111,7 @@ export function editTextBox(main, pos, x = null, y = null, k0 = null) {
     Escape: () => { closeTextBox(); return true; },
   });
   const tv = new EditorView(el, {
-    state: EditorState.create({ doc: doc0, plugins: [history(), keys, keymap(baseKeymap), textSpansPlugin, csFormatPlugin] }),
+    state: EditorState.create({ doc: doc0, plugins: [keysAfterFocusPlugin, history(), keys, keymap(baseKeymap), textSpansPlugin, csFormatPlugin] }),
     attributes: { class: 'odx-hf odx-hfedit-content', spellcheck: 'true' },
     dispatchTransaction(tr) {
       tv.updateState(tv.state.apply(tr));

@@ -3,6 +3,7 @@
 // endnotes). Footnotes are drawn at the bottom of the page their reference is
 // on (pages.js reserves the room); endnotes after the last text.
 import { textSpansPlugin } from './textspans.js';
+import { keysAfterFocusPlugin } from './keyfocus.js';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { history, undo, redo } from 'prosemirror-history';
@@ -118,7 +119,7 @@ export function editNote(main, kind, id, el) {
     Escape: () => { closeNote(); main.focus(); return true; },
   });
   const nv = new EditorView(wrap, {
-    state: EditorState.create({ doc: note.doc, plugins: [history(), keys, keymap(baseKeymap), textSpansPlugin, csFormatPlugin] }),
+    state: EditorState.create({ doc: note.doc, plugins: [keysAfterFocusPlugin, history(), keys, keymap(baseKeymap), textSpansPlugin, csFormatPlugin] }),
     attributes: { class: 'odx-note-content' },
     dispatchTransaction(tr) {
       nv.updateState(nv.state.apply(tr));

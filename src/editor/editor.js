@@ -43,6 +43,7 @@ import { textBoxPlugin, closeTextBox } from './txbxedit.js';
 import { chartPlugin } from './charts.js';
 import { lineFixPlugin } from './lhfix.js';
 import { textSpansPlugin } from './textspans.js';
+import { keysAfterFocusPlugin } from './keyfocus.js';
 import { widthsPlugin } from './widths.js';
 import { fitTextPlugin } from './fittext.js';
 import { labelWordPlugin } from './lblword.js';
@@ -781,7 +782,7 @@ export function createEditor(mount, session, { onChange, author = 'Author', coll
   if (collab) collab.seed(doc); // (the first editor in a room gives it its body; the others show the room's)
   const state = EditorState.create({
     doc,
-    plugins: [...formsPlugin(), bindingsPlugin(session), chartPlugin(), shapeKeysPlugin() /* (before the keymap: its Enter would replace a selected chart, its arrows move the caret off a shape) */, ...(collab ? collab.plugins() : [history()]), autocorrectPlugin, keys, keymap(baseKeymap), columnResizing({ View: StyledTableView }), tableEditing(), paras.plugin, sectionJoinPlugin, activeBlock, pagePushPlugin, textSpansPlugin, justifyPlugin, wrapBothPlugin, tableClearPlugin, lineFixPlugin, widthsPlugin, fitTextPlugin, labelWordPlugin, joinsPluginFor(session), marksPlugin, csFormatPlugin, pastePictures(session), pictureLinks, imageResizePlugin(), textBoxPlugin(), trackPlugin({ on: session.trackRevisions, author }), commentsPlugin(session), protectPlugin(), localStylesPlugin(session), hyphenatePlugin(session), mailMergePlugin(session)],
+    plugins: [keysAfterFocusPlugin, ...formsPlugin(), bindingsPlugin(session), chartPlugin(), shapeKeysPlugin() /* (before the keymap: its Enter would replace a selected chart, its arrows move the caret off a shape) */, ...(collab ? collab.plugins() : [history()]), autocorrectPlugin, keys, keymap(baseKeymap), columnResizing({ View: StyledTableView }), tableEditing(), paras.plugin, sectionJoinPlugin, activeBlock, pagePushPlugin, textSpansPlugin, justifyPlugin, wrapBothPlugin, tableClearPlugin, lineFixPlugin, widthsPlugin, fitTextPlugin, labelWordPlugin, joinsPluginFor(session), marksPlugin, csFormatPlugin, pastePictures(session), pictureLinks, imageResizePlugin(), textBoxPlugin(), trackPlugin({ on: session.trackRevisions, author }), commentsPlugin(session), protectPlugin(), localStylesPlugin(session), hyphenatePlugin(session), mailMergePlugin(session)],
   });
 
   mount.classList.add('odx-canvas');

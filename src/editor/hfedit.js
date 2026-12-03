@@ -2,6 +2,7 @@
 // margin of a page (or use Insert > Header & Footer) and the header or footer
 // opens in its own small editor over the page. Changes are saved to its part.
 import { textSpansPlugin } from './textspans.js';
+import { keysAfterFocusPlugin } from './keyfocus.js';
 import { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { history, undo, redo } from 'prosemirror-history';
@@ -192,7 +193,7 @@ export function editStory(main, kind, p = null) {
     Escape: () => { closeStory(); return true; },
   });
   const hv = new EditorView(el, {
-    state: EditorState.create({ doc, plugins: [history(), keys, keymap(baseKeymap), textSpansPlugin, csFormatPlugin, bindingsPlugin(session, { story: rId })] }),
+    state: EditorState.create({ doc, plugins: [keysAfterFocusPlugin, history(), keys, keymap(baseKeymap), textSpansPlugin, csFormatPlugin, bindingsPlugin(session, { story: rId })] }),
     attributes: { class: 'odx-hf odx-hfedit-content', spellcheck: 'true' },
     dispatchTransaction(tr) {
       hv.updateState(hv.state.apply(tr));

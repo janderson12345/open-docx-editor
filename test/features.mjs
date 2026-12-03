@@ -469,9 +469,17 @@ check(toc.some((x) => x.startsLine), 'TOC: a title with no room left takes its t
 
 // Find goes through every part of the document as Word's does (mkfindall.mjs): the main text, a text box, the header
 // and footer, a footnote and an endnote, opening each part with its match selected; Replace All changes them all.
-await open('find-all.docx');
-await page.click('.odx-content p');
-await page.evaluate(() => { const v = window.odx.view; v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.atStart(v.state.doc))); }); // (the caret at the start: Ctrl+Home just after an open didn't always land, see TODO.md)
+// (Ctrl+Home straight after the click that focuses the editor: ProseMirror had taken the caret landing at the start
+// within 200ms of the focus for the browser's own reset, and put it back where the click left it; keyfocus.js.)
+const homeAt = [];
+for (let i = 0; i < 3; i++) {
+  await open('find-all.docx');
+  await page.click('.odx-content p');
+  await page.keyboard.press('Control+Home');
+  await page.waitForTimeout(250);
+  homeAt.push(await page.evaluate(() => window.odx.view.state.selection.from));
+}
+check(homeAt.every((x) => x === 1), `Ctrl+Home just after clicking into a newly opened document goes to its start (${homeAt.join()})`);
 await page.keyboard.press('Control+f');
 await page.fill('.odx-findbar input[aria-label="Find"]', 'apple');
 const visits = [];
@@ -812,7 +820,7 @@ const typeIme = async (text) => {
 };
 await open('find-all.docx');
 await page.click('.odx-content p');
-await page.evaluate(() => { const v = window.odx.view; v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.atStart(v.state.doc))); }); // (the caret at the start: Ctrl+Home just after an open didn't always land, see TODO.md)
+await page.keyboard.press('Control+Home');
 await page.keyboard.press('Control+f');
 await page.fill('.odx-findbar input[aria-label="Find"]', 'apple');
 const imeParts = [];
