@@ -206,6 +206,30 @@ test('the text after a list number goes to a tab stop the list level sets, befor
   assert.equal(run(), '--odx-hang:72pt');
 });
 
+test('a line of spaces after a closing line break is the paragraph mark\'s line: the spaces get no box', async () => {
+  const { lineSize } = await import('../src/editor/pararules.js');
+  const { spanDecos } = await import('../src/editor/textspans.js');
+  const { schema } = await import('../src/editor/schema.js');
+  const session = { styleRunProp: () => null, styleProp: () => null, styles: { defaults: { rPr: { size: 22 }, pPr: {} } } };
+  const para = (kids, extra = []) => schema.nodes.paragraph.create({ extra }, kids);
+  const br = (attrs) => schema.nodes.hard_break.create(attrs);
+  const doc = (p) => schema.nodes.doc.create(null, p);
+  const sized = (p) => { const attrs = {}, style = []; lineSize(p, session, {}, null, attrs, style); return [attrs.class || '', style.find((s) => s.startsWith('--odx-endmark')) || '']; };
+  const sp0 = (p) => spanDecos(doc(p)).filter((d) => /odx-sp0/.test(d.type.attrs.class || '')).map((d) => [d.from, d.to]);
+  // Text, a break, two spaces, over a 16pt mark (Word: a 16pt line, ..\wordtests-coverpic sp-c-m32).
+  const p = para([schema.text('Notice'), br(), schema.text('  ')], [['rPr', '<w:rPr><w:sz w:val="32"/></w:rPr>']]);
+  assert.deepEqual(sized(p), ['odx-endbreak', '--odx-endmark:16pt']);
+  assert.deepEqual(sp0(p), [[8, 10]]);
+  // Not after a page break (its mark stays on the page before), nor spaces alone (the mark's rules for those: mixlines.js).
+  const pg = para([schema.text('Notice'), br({ type: 'page' }), schema.text('  ')]);
+  assert.deepEqual(sp0(pg), []);
+  assert.equal(sized(pg)[0], '');
+  const alone = para([br(), schema.text('  ')]);
+  assert.deepEqual(sp0(alone), []);
+  // Spaces with text after them on the last line stay as they are.
+  assert.deepEqual(sp0(para([schema.text('Notice'), br(), schema.text('  '), schema.text('x')])), []);
+});
+
 test('a pasted picture given as a data: URL is stored as the document\'s own; a pasted copy gets drawing ids of its own', async () => {
   const { pastePictures } = await import('../src/editor/pastepics.js');
   const { schema } = await import('../src/editor/schema.js');

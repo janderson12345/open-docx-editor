@@ -71,7 +71,22 @@ function blockDecos(node, pos, out) {
   let tail = ''; // the two characters before this child, in text right before it
   let breaks = 0;
   let afterWord = false; // the child before this one is text with a letter in it
+  // Plain spaces on the last line, after a closing line break, with text before it: no box (odx-sp0), the line the
+  // paragraph mark's (pararules.js closingBreak, editor.css odx-endbreak). Not after a page break, whose mark stays
+  // on the page before.
+  let endFrom = node.childCount;
+  if (/[^\s\u200b]/.test(node.textContent)) {
+    for (let i = node.childCount - 1; i >= 0; i--) {
+      const c = node.child(i);
+      if (c.type.name === 'hard_break') { if (c.attrs.type === 'page') endFrom = node.childCount; break; }
+      if (c.type.name === 'tab' || (c.isText && /^ +$/.test(c.text))) endFrom = i;
+      else { endFrom = node.childCount; break; }
+      if (i === 0) endFrom = node.childCount;
+    }
+  }
+  let index = -1;
   node.forEach((c, off) => {
+    index++;
     const at = pos + 1 + off;
     if (c.isText) {
       const t = tail + c.text;
@@ -93,7 +108,7 @@ function blockDecos(node, pos, out) {
     // (Spaces right after text on its line, odx-sp0 as well: no line box at all, editor.css. Word: a 36pt space after,
     // between or before a break following 20pt words, a 20pt line; sample 2466's cover, odx-test mkcover.ps1.)
     const blank = c.isText && /^ +$/.test(c.text);
-    if (c.isText) out.push(Decoration.inline(at, at + c.nodeSize, { class: (blank ? (afterWord ? 'odx-t odx-blank odx-sp0' : 'odx-t odx-blank') : 'odx-t') + (first ? ' odx-first' : '') + (!first && live && !gone ? ' odx-first-live' : '') }));
+    if (c.isText) out.push(Decoration.inline(at, at + c.nodeSize, { class: (blank ? (afterWord || index >= endFrom ? 'odx-t odx-blank odx-sp0' : 'odx-t odx-blank') : 'odx-t') + (first ? ' odx-first' : '') + (!first && live && !gone ? ' odx-first-live' : '') }));
     afterWord = c.isText ? afterWord || !blank : marker(c) && afterWord;
     if (c.isText) first = false;
     if (c.isText && !gone) live = false;

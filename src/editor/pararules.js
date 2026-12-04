@@ -16,12 +16,18 @@ export function markSize(node) {
   return sz ? Number(sz[1]) : null;
 }
 
-/** The line break a paragraph ends in, with nothing but tabs after it, else null. */
+/**
+ * The line break a paragraph ends in, with nothing but tabs after it, else null. Plain spaces after it as well, in a
+ * paragraph with text before them: Word's line of spaces there is the paragraph mark's alone, the spaces' size not
+ * counted (its prints of ..\wordtests-coverpic sp-*: two 11pt spaces over a 12pt or 16pt mark, a 12pt or 16pt line;
+ * 16pt spaces over an 11pt mark, an 11pt line. Sample 1387's centred heading). Their spans get no box (textspans.js).
+ */
 function closingBreak(node) {
+  const text = /[^\s\u200b]/.test(node.textContent);
   for (let i = node.childCount - 1; i >= 0; i--) {
     const c = node.child(i);
     if (c.type.name === 'hard_break') return c;
-    if (c.type.name !== 'tab') return null;
+    if (c.type.name !== 'tab' && !(text && c.isText && /^ +$/.test(c.text))) return null;
   }
   return null;
 }
