@@ -93,6 +93,33 @@ const snapRect = (r) => {
 };
 const rectOf = (el) => { const r = el.getBoundingClientRect(); return gridSteps() === 60 ? snapRect(r) : r; };
 const rectsOf = (range) => { const l = range.getClientRects(); return gridSteps() === 60 ? [...l].map(snapRect) : l; };
+// How far (px) the browser draws a text's box below the top of its line box. It puts the baseline a whole number of
+// pixels under the line's top: its font's ascent and descent, each rounded, and half the room left in the line, the sum
+// rounded down. So the text's box sits up to a pixel off the line's own top, the same on every line in that font and
+// line height (Calibri 11pt in a single line: 1px above it). Word's lines are its line boxes: a split paragraph's line
+// measured from its text's top had come out a pixel short, and sample 0415's row kept on page 8 a line Word moves on
+// (its bottom 0.03px above the foot, the line under the row 0.67px past it). 0 where the line height is normal.
+const snapCache = new Map();
+let snapCtx = null;
+function snapOff(cs) {
+  const lh = parseFloat(cs.lineHeight);
+  if (!(lh > 0)) return 0;
+  const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const key = `${font}|${lh}`;
+  let off = snapCache.get(key);
+  if (off === undefined) {
+    snapCtx ||= document.createElement('canvas').getContext('2d');
+    snapCtx.font = font;
+    const m = snapCtx.measureText('H');
+    const asc = Math.round(m.fontBoundingBoxAscent), desc = Math.round(m.fontBoundingBoxDescent);
+    // (To the line box's top, not to where unrounded text would sit, half the leading under it: Arial 10pt cells, their
+    // text 0.17px under their line's top, then measured that much too low, and sample 1351 moved on a row Word keeps.)
+    off = Number.isFinite(asc + desc) ? Math.floor(asc + (lh - asc - desc) / 2 + 1e-6) - asc : 0;
+    if (snapCache.size > 500) snapCache.clear();
+    snapCache.set(key, off);
+  }
+  return off;
+}
 // A font's line and a paragraph's multiple as Word has them, unrounded, from the four decimals they're kept in: a font's
 // line in 2048ths of an em (its units), a multiple in 240ths (w:line). Word fits a page's last line by their exact sum,
 // no line rounded: its prints of 156 generated pages, Times New Roman and Calibri at 10 and 12pt, 1.08, 1.15 and 1.5
@@ -1064,9 +1091,9 @@ export function createPages(view, session, { sheet, scope }) {
       let extra = extra0;
       for (let n = 0; n < lines.length; n++) {
         let top = lines[n].top + rowShift + extra;
-        const bottom = lines[n].bottom + rowShift + extra;
         const pg = pageOf(top);
-        if (bottom + padBottom + line <= contentBottom(pg)) continue; // Word keeps the cell's bottom margin above the page break
+        const fit = (lines[n].fitBottom ?? lines[n].bottom) + rowShift + extra; // (paragraphLines: the line's end unrounded)
+        if (fit + padBottom + line <= contentBottom(pg)) continue; // Word keeps the cell's bottom margin above the page break
         // Widow/orphan control inside the cell: never leave one line of a paragraph behind, or carry one over alone.
         const own = lines.filter((l) => l.p === lines[n].p);
         const k = own.indexOf(lines[n]);
@@ -1136,7 +1163,7 @@ export function createPages(view, session, { sheet, scope }) {
           // line when the line is shorter than the font): a line carried to the next page sits that way too.
           const ps = getComputedStyle(el);
           const lead = pl ? pl[0].screenTop - (r.top + parseFloat(ps.paddingTop) + parseFloat(ps.borderTopWidth)) : 0;
-          if (pl) pl.forEach((l, k) => lines.push(k === pl.length - 1 ? { ...l, p: el, lead, bottom: Math.max(l.bottom, bottom) } : { ...l, p: el, lead }));
+          if (pl) pl.forEach((l, k) => lines.push(k === pl.length - 1 ? { ...l, p: el, lead, bottom: Math.max(l.bottom, bottom), fitBottom: Math.max(l.fitBottom ?? l.bottom, bottom) } : { ...l, p: el, lead }));
           else lines.push({ top, bottom, p: el, empty: true });
           continue;
         }
@@ -1257,7 +1284,12 @@ export function createPages(view, session, { sheet, scope }) {
     for (let t = walker.nextNode(); t; t = walker.nextNode()) {
       if (t.parentElement.closest('.odx-push')) continue;
       range.selectNodeContents(t);
-      for (const r of rectsOf(range)) if (r.height > 0) frags.push(r);
+      let off = null;
+      for (const r of rectsOf(range)) {
+        if (!(r.height > 0)) continue;
+        off ??= snapOff(getComputedStyle(t.parentElement));
+        frags.push(off ? { top: r.top, bottom: r.bottom, left: r.left, height: r.height, at: r.top - off } : r);
+      }
     }
     // (A turned picture by its box, not its turned outline: the room it takes on its line.)
     // (Not a shape with text on both sides: bothShape.)
@@ -1291,7 +1323,8 @@ export function createPages(view, session, { sheet, scope }) {
         last.fragTop = Math.min(last.fragTop, r.top);
         last.fragBottom = Math.max(last.fragBottom, r.bottom);
         last.left = Math.min(last.left, r.left);
-      } else lines.push({ fragTop: r.top, fragBottom: r.bottom, left: r.left });
+        last.at = Math.min(last.at, r.at ?? r.top);
+      } else lines.push({ fragTop: r.top, fragBottom: r.bottom, left: r.left, at: r.at ?? r.top });
     }
     if (!lines.length) return null;
     const breaks = [...b.el.querySelectorAll('.odx-page-break')].map((e) => rectOf(e).bottom);
@@ -1301,6 +1334,9 @@ export function createPages(view, session, { sheet, scope }) {
       // Word puts a line's extra spacing below its text, so a line runs from its text top to the next line's
       top: n === 0 ? blockTop : natural(l.fragTop),
       bottom: n === lines.length - 1 ? blockBottom : natural(lines[n + 1].fragTop),
+      // (Where the line ends for fitting a split row's lines: the next line's line box top, its text top less the
+      // browser's rounding, snapOff. Not where the lines are put: those place the text drawn, rounded.)
+      fitBottom: n === lines.length - 1 ? blockBottom : natural(lines[n + 1].at),
       screenTop: l.fragTop,
       left: l.left,
       forced: n > 0 && breaks.some((y) => y <= l.fragTop + 1 && y > lines[n - 1].fragTop),
