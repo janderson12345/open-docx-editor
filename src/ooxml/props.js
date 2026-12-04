@@ -683,8 +683,15 @@ function localAlias(name) {
     localRules.add(family);
     let style = document.querySelector('style[data-odx-faces]');
     if (!style) { style = document.createElement('style'); style.dataset.odxFaces = ''; document.head.appendChild(style); }
-    style.appendChild(document.createTextNode(`@font-face { font-family: "${family}"; src: local("${full}"); font-style: normal; }\n`
-      + `@font-face { font-family: "${family}"; src: local("${full} Italic"); font-style: italic; }\n`));
+    // (Each face's rule on its own, taken out again where the computer hasn't got that face: a failed face in the stack
+    // keeps document.fonts.check() false for good, and a picture measured before its stand-in loaded was never drawn
+    // again, svgfonts.js redrawLater; with the rule gone the stand-in after it is what's drawn, and checked. Arial Rounded
+    // MT Bold has no italic at all. A rule, not a FontFace made here: svgfonts.js copies the page's rules into pictures.)
+    for (const [face, slant] of [[full, 'normal'], [`${full} Italic`, 'italic']]) {
+      const rule = document.createTextNode(`@font-face { font-family: "${family}"; src: local("${face}"); font-style: ${slant}; }\n`);
+      style.appendChild(rule);
+      if (typeof FontFace === 'function') new FontFace('odx-local-probe', `local("${face}")`).load().catch(() => rule.remove());
+    }
   }
   return [`"${family}"`];
 }

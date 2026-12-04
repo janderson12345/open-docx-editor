@@ -2273,6 +2273,14 @@ const boxBase = await page.evaluate(() => [...document.querySelectorAll('.odx-co
 await page.emulateMedia({ media: 'screen' });
 const boxGaps = boxBase.length === 3 ? [+(boxBase[1][0] - boxBase[0][0]).toFixed(2), +(boxBase[2][0] - boxBase[1][0]).toFixed(2)] : null;
 check(boxGaps && boxBase[1][1] && Math.abs(boxGaps[0] - 15.52) < 0.35 && Math.abs(boxGaps[1] - 14.88) < 0.35, `a Segoe UI Symbol check box's 8pt Arial line on Word's baseline (${JSON.stringify(boxGaps)}, want [15.52,14.88])`);
+// Fonts found by their full name only (props.js localAlias): a face the computer hasn't got (Arial Rounded MT Bold's
+// italic anywhere; on Linux all of them) leaves no failed face in document.fonts, so check() can be true again and a
+// picture measured before its stand-in loaded is drawn again (svgfonts.js redrawLater).
+await open('fullname-fonts.docx');
+await page.waitForTimeout(300); // (the probes of the faces settle)
+const failedLocal = await page.evaluate(() => [...document.fonts].filter((f) => /odx-local/.test(f.family) && f.status === 'error').map((f) => `${f.family} ${f.style}`));
+const checkable = await page.evaluate(() => document.fonts.check('italic 16px "odx-local Arial Rounded MT Bold", sans-serif', 'Abc'));
+check(!failedLocal.length && checkable, `a full-name-only font's missing face leaves nothing failed in document.fonts (${JSON.stringify(failedLocal)}, check ${checkable})`);
 // A large document (over 1,500 blocks: those far off screen skip layout) still gets its line heights fixed (lhfix.js):
 // its probes are laid out, as many of its paragraphs fixed as in the same lines in a document a quarter as long.
 // (Large as it opens: once drawn and the browser idle, it is laid out in full, pages.js, and no longer marked so.)

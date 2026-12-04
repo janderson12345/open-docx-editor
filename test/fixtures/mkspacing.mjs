@@ -101,3 +101,11 @@ const shBody = [
   const plain = (n) => p(r(A, `<w:t>Plain line ${n} Abcdefg</w:t>`));
   make('checkbox-lines.docx', plain(1) + p(r(S, '<w:t>☐</w:t>') + r(A, '<w:tab/><w:t>Line with a box Abcdefg</w:t>')) + plain(3), sect(false, 0));
 }
+
+// - fullname-fonts.docx: a line in Franklin Gothic Medium Cond and one in Arial Rounded MT Bold italic, fonts Edge finds
+//   by their full name only (props.js localAlias). Where the computer hasn't got a face (Arial Rounded's italic anywhere,
+//   both on Linux), its rule is taken out, not left failed in document.fonts.
+{
+  const p = (font, italic, t) => `<w:p><w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>${italic ? '<w:i/>' : ''}</w:rPr><w:t>${t}</w:t></w:r></w:p>`;
+  make('fullname-fonts.docx', p('Franklin Gothic Medium Cond', false, 'Franklin Gothic Medium Cond line') + p('Arial Rounded MT Bold', true, 'Arial Rounded MT Bold italic line'), sect(false, 0));
+}
