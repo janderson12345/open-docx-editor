@@ -36,6 +36,7 @@ import { applyLabelWords } from './lblword.js';
 import { applyWrapBoth, drawnUpTo } from './wrapboth.js';
 import { applyTableClear } from './tableclear.js';
 import { settleHyphens } from './hyphenate.js';
+import { drawZoom, scaleOf, unscaled } from './zoom.js';
 import { fitAutofitColumns } from './tablefit.js';
 import { baselineCss, blockShifts, cellShifts, hfShifts, shiftFor } from './baseline.js';
 import { buildPrintLines, removePrintLines, engineOn } from '../engine/printlines.js';
@@ -2888,12 +2889,8 @@ export function createPages(view, session, { sheet, scope }) {
   const roundKey = () => `${fontArrivals}|${gap}|${view.dom.clientWidth}`;
   const roundHeld = () => !!pushRound?.done && pushRound.doc === view.state.doc && pushRound.key === roundKey();
   // The layout measures the pages at 100% whatever the zoom (zoom.js): every length it reads and sets is the page's own.
-  const unzoomed = (fn) => {
-    const z = sheet.style.zoom;
-    if (!z) return fn();
-    sheet.style.zoom = '';
-    try { return fn(); } finally { sheet.style.zoom = z; }
-  };
+  // (Drawn at 100% while it measures: only the scale is taken off, the text stays laid out as it is, zoom.js.)
+  const unzoomed = (fn) => unscaled(sheet, fn);
   // The wrap step's pass. A header's or footer's shape stays on its page while the text moves, so until the pages' pushes
   // are in, the text isn't where it will be beside it: lines split round a shape they don't reach on their own pages, and a
   // page's spacer put in among those lines held them short once they'd gone (20 characters short in a 41-page document, a
@@ -3995,12 +3992,12 @@ export function createPages(view, session, { sheet, scope }) {
   };
   // Sections with different page sizes are printed from copies of the sheet, one per page (printcopies.js).
   let printBox = null;
-  let printZoom = '';
+  let printZoom = 1;
   const beforePrint = () => {
     printing = true;
     // (Printed at full size, whatever the zoom on screen.)
-    printZoom = sheet.style.zoom;
-    sheet.style.zoom = '';
+    printZoom = scaleOf(sheet);
+    drawZoom(sheet, 1);
     // (At full size a line can break a little differently: the words the hyphenation zone and limit leave whole, again.)
     settleHyphens(view);
     // Word updates the body's fields as it prints (page references, cross-references): so do we, from the pages.
@@ -4036,7 +4033,7 @@ export function createPages(view, session, { sheet, scope }) {
     printBox = printCopies(sheet, pages, { pageW, pageH, pageTop });
     if (printBox) document.body.append(printBox);
   };
-  const afterPrint = () => { printing = false; removePrintLines(sheet, quiet); printBox?.remove(); printBox = null; setGap(GAP); if (printZoom) sheet.style.zoom = printZoom; printZoom = ''; settleHyphens(view); };
+  const afterPrint = () => { printing = false; removePrintLines(sheet, quiet); printBox?.remove(); printBox = null; setGap(GAP); if (printZoom !== 1) drawZoom(sheet, printZoom); printZoom = 1; settleHyphens(view); };
   window.addEventListener('beforeprint', beforePrint);
   window.addEventListener('afterprint', afterPrint);
 

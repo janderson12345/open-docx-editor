@@ -1,11 +1,46 @@
-// Zoom, as Word's View > Zoom: the pages drawn larger or smaller (CSS zoom on the page), at a percentage or fitted to
-// the window's width (Page Width) or to show a whole page (One Page), fitted again as the window resizes. Only what's
-// shown changes: the layout measures the pages at 100% (pages.js unzoomed), so lines and page breaks stay as they
-// are, and printing and PDF export are at full size.
+// Zoom, as Word's View > Zoom: the pages drawn larger or smaller, at a percentage or fitted to the window's width (Page
+// Width) or to show a whole page (One Page), fitted again as the window resizes. Only what's shown changes: the pages
+// are laid out at 100% and drawn scaled (a transform), so every line breaks where it does at 100%, and printing and PDF
+// export are at full size. (Not CSS zoom: that lays the text out again at the zoomed size, where Edge's hinted widths
+// differ, and at 75% four paragraphs of a sample took a line more than at 100%, their page breaks off on screen.)
 import { announce } from './live.js';
 
 export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
 const MIN = 0.1, MAX = 5;
+
+/**
+ * Draws `sheet` at zoom `z`: scaled from its top left, its margins making its box in the canvas the size it is drawn
+ * (centred while it fits, no room scrolled to beside or below it).
+ */
+export function drawZoom(sheet, z) {
+  const st = sheet.style;
+  if (z === 1) {
+    for (const p of ['transform', 'transform-origin', 'margin-left', 'margin-right', 'margin-bottom']) st.removeProperty(p);
+    return;
+  }
+  const w = sheet.offsetWidth, h = sheet.offsetHeight;
+  st.transformOrigin = '0 0';
+  st.transform = `scale(${z})`;
+  st.marginLeft = `max(0px, calc((100% - ${w * z}px) / 2))`;
+  st.marginRight = `${-w * (1 - z)}px`;
+  st.marginBottom = `${-h * (1 - z)}px`;
+}
+
+/**
+ * Runs `fn` with `sheet` drawn at 100% (its lengths read as the page's own), then as it was; the canvas's scroll kept.
+ * (Only the transform: the text isn't laid out again for it.)
+ */
+export function unscaled(sheet, fn) {
+  const t = sheet.style.transform;
+  if (!t) return fn();
+  const box = sheet.parentElement;
+  const x = box?.scrollLeft, y = box?.scrollTop;
+  sheet.style.transform = '';
+  try { return fn(); } finally {
+    sheet.style.transform = t;
+    if (box && (box.scrollTop !== y || box.scrollLeft !== x)) { box.scrollTop = y; box.scrollLeft = x; }
+  }
+}
 
 /**
  * The zoom of one editor: `mount` the scrolling canvas, `sheet` the page column, `page` its size in px.
@@ -23,18 +58,18 @@ export function createZoom(mount, sheet, page, onChange = () => {}) {
   };
   // The page moves left to make room for the comments column beside it (editor.css odx-has-markup), by up to half that
   // column's width, but only as far as the window has room: never past the canvas's left edge, where scrolling can't
-  // reach. (A zoomed element's own lengths are zoomed too: given in the page's px.)
+  // reach. (Screen px: the page's left isn't scaled with it.)
   const shift = () => {
     const cs = getComputedStyle(mount);
     const w = mount.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     const room = Math.max(0, (w - page.width * value) / 2);
-    sheet.style.setProperty('--odx-markup-left', `${-Math.min(140, room) / value}px`);
+    sheet.style.setProperty('--odx-markup-left', `${-Math.min(140, room)}px`);
   };
   const apply = (z, say = true) => {
     const next = Math.round(Math.min(MAX, Math.max(MIN, z)) * 1000) / 1000;
-    if (next === value && sheet.style.zoom) return;
+    if (next === value && (value === 1 || sheet.style.transform)) return;
     value = next;
-    sheet.style.zoom = value === 1 ? '' : String(value);
+    drawZoom(sheet, value);
     shift();
     onChange(api);
     if (say) announce(`Zoom ${Math.round(value * 100)}%`);
@@ -54,9 +89,9 @@ export function createZoom(mount, sheet, page, onChange = () => {}) {
       api.set(next ?? (dir > 0 ? MAX : MIN));
     },
     /** Drawn at 100% for a while (a PDF export measuring the pages), then back. */
-    suspend() { sheet.style.zoom = ''; },
-    resume() { sheet.style.zoom = value === 1 ? '' : String(value); },
-    destroy() { ro?.disconnect(); mount.removeEventListener('wheel', onWheel); },
+    suspend() { suspended = true; drawZoom(sheet, 1); },
+    resume() { suspended = false; drawZoom(sheet, value); },
+    destroy() { ro?.disconnect(); grown?.disconnect(); mount.removeEventListener('wheel', onWheel); },
   };
   // Ctrl+wheel zooms the pages (not the browser's page), in Word's 10% steps.
   const onWheel = (e) => {
@@ -69,11 +104,18 @@ export function createZoom(mount, sheet, page, onChange = () => {}) {
   // Fitted zooms follow the window.
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (mode) apply(fitted(mode), false); shift(); }) : null;
   ro?.observe(mount);
+  // The page's box made up again as it grows or shrinks (pages added, a wider section): its margins go by its size.
+  let suspended = false;
+  const grown = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (value !== 1 && !suspended && sheet.style.transform) drawZoom(sheet, value); }) : null;
+  grown?.observe(sheet);
   shift();
   return api;
 }
 
+/** The scale a sheet is drawn at now (1 when none, or while it is drawn at 100% to be measured). */
+export const scaleOf = (sheet) => +(/scale\(([\d.]+)\)/.exec(sheet?.style.transform || '')?.[1] || 1);
+
 /**
  * The zoom an editor view's pages are drawn at now (1 when it has none; 1 too while the layout measures them at 100%).
  */
-export const zoomOf = (view) => parseFloat((view?.odx?.main || view)?.dom?.parentElement?.style.zoom) || 1;
+export const zoomOf = (view) => scaleOf((view?.odx?.main || view)?.dom?.parentElement);

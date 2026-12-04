@@ -896,15 +896,14 @@ check(/edit\tT\nNP this/.test(permText), `Tab, Enter and paste inside an editabl
 // Zoom (View > Zoom, zoom.js): only what's shown changes. The pages break the same at 150%, a click puts the caret where
 // it lands, a double-click on the header edits it there, Ctrl+wheel zooms, and a PDF export is the same as at 100%.
 await open('fields.docx');
-const zoomSnap = () => page.evaluate(() => { const v = window.odx.view; const sh = v.dom.parentElement; const z = parseFloat(sh.style.zoom) || 1; const top = sh.getBoundingClientRect().top; return { pages: v.odx.pages.count, tops: [...v.dom.querySelectorAll(':scope > p')].filter((_, i) => i % 8 === 0).map((p) => Math.round((p.getBoundingClientRect().top - top) / z)) }; });
+const zoomSnap = () => page.evaluate(() => { const v = window.odx.view; const sh = v.dom.parentElement; const z = +(/scale\(([\d.]+)\)/.exec(sh.style.transform)?.[1] || 1); const top = sh.getBoundingClientRect().top; return { pages: v.odx.pages.count, tops: [...v.dom.querySelectorAll(':scope > p')].filter((_, i) => i % 8 === 0).map((p) => Math.round((p.getBoundingClientRect().top - top) / z)) }; });
 const z100 = await zoomSnap();
 const pdf100 = await page.evaluate(async () => (await window.odx.exportPdf()).length);
 await page.evaluate(() => window.odx.setZoom(1.5));
 await settled(page);
 const z150 = await zoomSnap();
-// (Within a pixel, and a thousandth of how far down the page stack it is: zoomed, the browser lays every length out
-// on a grid half again as fine, a 64th of a pixel a line or a paragraph, 2px by the fourth page here.)
-check(z150.pages === z100.pages && z150.tops.every((t, i) => Math.abs(t - z100.tops[i]) <= 1 + z100.tops[i] / 1000), `at 150% the pages break as at 100% (${z100.pages} pages; ${z150.tops.join(',')} for ${z100.tops.join(',')})`);
+// (Within a pixel: the pages are drawn scaled, not laid out again, zoom.js.)
+check(z150.pages === z100.pages && z150.tops.every((t, i) => Math.abs(t - z100.tops[i]) <= 1), `at 150% the pages break as at 100% (${z100.pages} pages; ${z150.tops.join(',')} for ${z100.tops.join(',')})`);
 await page.click('[role=tab]:text-is("View")');
 check(await page.evaluate(() => document.querySelector('.odx-zoomsel').value === '1.5'), 'View > Zoom shows 150%');
 await page.click('.odx-content p:has-text("Front matter paragraph 2.")', { position: { x: 30, y: 8 } });
@@ -924,11 +923,24 @@ await page.keyboard.up('Control');
 await settled(page);
 check(await page.evaluate(() => Math.abs(window.odx.zoom - 1.6) < 1e-6), `Ctrl+wheel zooms in 10% (${await page.evaluate(() => window.odx.zoom)})`);
 const pdf160 = await page.evaluate(async () => (await window.odx.exportPdf()).length);
-check(Math.abs(pdf160 - pdf100) < pdf100 * 0.01 && await page.evaluate(() => window.odx.view.dom.parentElement.style.zoom === '1.6'), `a PDF export at 160% is the 100% one (${pdf100} and ${pdf160} bytes), the zoom kept on screen`);
+check(Math.abs(pdf160 - pdf100) < pdf100 * 0.01 && await page.evaluate(() => window.odx.view.dom.parentElement.style.transform === 'scale(1.6)'), `a PDF export at 160% is the 100% one (${pdf100} and ${pdf160} bytes), the zoom kept on screen`);
 await page.evaluate(() => window.odx.setZoom('pageWidth'));
 await settled(page);
 const fit = await page.evaluate(() => { const sh = window.odx.view.dom.parentElement; const c = sh.parentElement; const cs = getComputedStyle(c); return Math.round(c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - sh.getBoundingClientRect().width); });
 check(Math.abs(fit) <= 1, `Page Width fits the page to the window (${fit}px left over)`);
+// At 75% the text is the 100% layout drawn smaller (every block's own height as at 100%: Edge's hinted widths at a
+// zoomed size had wrapped some paragraphs a line more), centred, with no room to scroll to beside or below the pages.
+const blockHs = () => page.evaluate(() => [...window.odx.view.dom.children].map((k) => k.offsetHeight).join());
+await page.evaluate(() => window.odx.setZoom(1));
+await settled(page);
+const h100 = await blockHs();
+await page.evaluate(() => window.odx.setZoom(0.75));
+await settled(page);
+const z75 = await page.evaluate(() => {
+  const sh = window.odx.view.dom.parentElement, c = sh.parentElement, r = sh.getBoundingClientRect(), cr = c.getBoundingClientRect();
+  return { sideways: c.scrollWidth - c.clientWidth, below: Math.round(c.scrollHeight - (r.bottom - cr.top + c.scrollTop) - parseFloat(getComputedStyle(c).paddingBottom)), centred: Math.round((r.left - cr.left) - (cr.right - r.right)) };
+});
+check(await blockHs() === h100 && z75.sideways <= 0 && Math.abs(z75.below) <= 2 && Math.abs(z75.centred) <= 20, `at 75% the 100% layout drawn smaller, centred, nothing to scroll to past it (${JSON.stringify(z75)})`);
 await page.evaluate(() => window.odx.setZoom(1));
 await page.click('[role=tab]:text-is("Home")');
 

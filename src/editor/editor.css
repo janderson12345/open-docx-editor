@@ -566,7 +566,6 @@ td[data-odx-phantom] > * { display: none; }
 .odx-no-markup del.odx-del, .odx-no-markup p.odx-all-del, .odx-no-markup tr.odx-row-del, .odx-no-markup .odx-markup { display: none !important; }
 .odx-no-markup ins { text-decoration: none !important; color: inherit !important; background: none !important; }
 .odx-no-markup p.odx-changed { box-shadow: none !important; }
-.odx-no-markup .odx-has-markup { margin-left: auto !important; transform: none !important; }
 /* Original: the document as it was before its tracked changes (with .odx-no-markup): insertions left out, deletions as
    plain text, paragraphs split by an inserted paragraph mark joined again and those joined by a deleted one apart
    (joins.js). */
@@ -857,7 +856,7 @@ body.odx-painting .odx-content { cursor: copy; }
 /* Printing (and Save as PDF): only the pages, one sheet per printed page. */
 @media print {
   .odx-toolbar, .odx-protectnote, .odx-draftnote { display: none !important; }
-  .odx-page { zoom: 1 !important; } /* (printed at full size, whatever the zoom on screen: zoom.js) */
+  .odx-page { transform: none !important; } /* (printed at full size, whatever the zoom on screen: zoom.js) */
   .odx-canvas { padding: 0 !important; background: none !important; overflow: visible !important; height: auto !important; }
   /* One unbreakable (inline-block) box, sliced at each page edge: the layout already put content where each
      page starts (block margins at a page break would otherwise be dropped by the browser). */
