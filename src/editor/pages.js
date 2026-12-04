@@ -1089,7 +1089,6 @@ export function createPages(view, session, { sheet, scope }) {
       let extra = extra0;
       for (let n = 0; n < lines.length; n++) {
         let top = lines[n].top + rowShift + extra;
-        const bottom = lines[n].bottom + rowShift + extra;
         const pg = pageOf(top);
         const fit = (lines[n].fitBottom ?? lines[n].bottom) + rowShift + extra; // (paragraphLines: the line's end unrounded)
         if (fit + padBottom + line <= contentBottom(pg)) continue; // Word keeps the cell's bottom margin above the page break
