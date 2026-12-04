@@ -51,6 +51,13 @@ await page.keyboard.press('Backspace');
 await page.keyboard.press('Backspace');
 await page.keyboard.press('Backspace');
 check((await values()).CustomerName === 'Ada Lovelace', 'Backspace edits the field');
+// All of a field's text deleted (selected and deleted in one step, as Backspace over a selection does): the field stays,
+// showing its placeholder, as in Word, with the placeholder selected so typing replaces it.
+await page.evaluate(() => { const v = window.odx.view; let a = null, b = null; v.state.doc.descendants((n, pos) => { if (n.isText && n.marks.some((m) => m.type.name === 'sdt' && m.attrs.tag === 'CustomerName')) { a ??= pos; b = pos + n.nodeSize; } }); v.focus(); const tr = v.state.tr.setSelection(v.state.selection.constructor.create(v.state.doc, a, b)); v.dispatch(tr.deleteSelection()); });
+const emptied = await page.evaluate(() => { const v = window.odx.view; let ph = false; v.state.doc.descendants((n) => { const m = n.isText && n.marks.find((k) => k.type.name === 'sdt' && k.attrs.tag === 'CustomerName'); if (m && m.attrs.phText === n.text && /showingPlcHdr/.test(m.attrs.pr)) ph = true; }); return { has: 'CustomerName' in window.odx.getFieldValues(), ph }; });
+check(emptied.has && emptied.ph, `a field emptied of its text stays, showing its placeholder (${JSON.stringify(emptied)})`);
+await page.keyboard.type('Ada Lovelace'); // (the placeholder left selected: typing replaces it)
+check((await values()).CustomerName === 'Ada Lovelace', `... and takes typing again (${(await values()).CustomerName})`);
 // Tab to the check box and tick it with Space.
 await page.keyboard.press('Tab');
 await page.keyboard.press('Space');

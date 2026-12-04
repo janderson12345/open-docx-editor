@@ -5,6 +5,7 @@ import { announce as say, liveRegion } from './live.js';
 import { Plugin, PluginKey, TextSelection } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { Fragment, Slice } from 'prosemirror-model';
+import { Mapping } from 'prosemirror-transform';
 import { schema } from './schema.js';
 import { fieldInfo } from '../ooxml/reader.js';
 import { legacyInfo } from '../ooxml/ffdata.js';
@@ -180,6 +181,42 @@ const retag = (xml, name, f) => {
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const PH_DEFAULT = 'Click or tap here to enter text.';
 
+/**
+ * An inline control whose text was all deleted, and nothing round it: Word keeps the control, showing its placeholder
+ * (bound or not), so it can be filled again; the editor's marks went with their text. Put back as an empty control's,
+ * as writeField writes one. A deletion reaching past either end takes the control with it, as in Word. A transaction
+ * doing that, or null.
+ */
+function keepEmptied(trs, oldState, state) {
+  if (!trs.some((t) => t.docChanged)) return null;
+  const gone = listFields(oldState.doc).filter((f) => !f.block && !f.legacy && f.kind !== 'checkbox' && f.mark);
+  if (!gone.length) return null;
+  const now = new Set(listFields(state.doc).filter((f) => !f.block).map((f) => f.key));
+  const missing = gone.filter((f) => !now.has(f.key));
+  if (!missing.length) return null;
+  const map = new Mapping();
+  for (const t of trs) map.appendMapping(t.mapping);
+  const tr = state.tr;
+  for (const f of missing.reverse()) {
+    const a = map.mapResult(f.from, -1), b = map.mapResult(f.to, 1);
+    if (a.deletedBefore || b.deletedAfter || a.pos !== b.pos) continue; // (taken with what was round it, or not emptied)
+    const at = tr.mapping.map(a.pos);
+    const m = f.mark;
+    const phText = m.attrs.phText || PH_DEFAULT;
+    const pr = /<w:showingPlcHdr/.test(m.attrs.pr || '') ? m.attrs.pr : (m.attrs.pr || '').replace(/<\/w:sdtPr>$/, '<w:showingPlcHdr/></w:sdtPr>');
+    let first = null;
+    oldState.doc.nodesBetween(f.from, f.to, (n) => { if (!first && n.isText) first = n; });
+    let marks = (first ? first.marks : [m]).filter((x) => x.type !== schema.marks.sdt && !(x.type === schema.marks.cstyle && x.attrs.val === 'PlaceholderText'));
+    marks = schema.marks.cstyle.create({ val: 'PlaceholderText' }).addToSet(marks);
+    marks = schema.marks.sdt.create({ ...m.attrs, pr, phText }).addToSet(marks);
+    const caret = tr.selection.empty && tr.selection.from === at;
+    tr.insert(at, schema.text(phText, marks));
+    // (The caret where the text was: the placeholder selected, as a click on one leaves it, so typing replaces it.)
+    if (caret) tr.setSelection(TextSelection.create(tr.doc, at, at + phText.length));
+  }
+  return tr.docChanged ? tr.setMeta(formsKey, { allow: true }) : null;
+}
+
 /** Replace one field's value inside `tr` (positions from tr.doc). */
 function writeField(tr, f, value) {
   if (f.legacy) return writeLegacy(tr, f, value);
@@ -332,6 +369,8 @@ export function formsPlugin() {
     },
     // Text typed at the very start of an inline field joins the field.
     appendTransaction(trs, oldState, state) {
+      const kept = keepEmptied(trs, oldState, state);
+      if (kept) return kept;
       if (!formsKey.getState(state)) return null;
       // The caret stays in the fields, as in a protected Word form: put outside one (Ctrl+Home, a click on the form's
       // own text), it goes to the next field, else the first (typing there would otherwise be refused, the browser's
