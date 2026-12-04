@@ -25,6 +25,9 @@ const FAMILIES = [
   'segoe ui semilight', 'segoe ui black', 'arial rounded mt bold', 'franklin gothic medium cond',
   // (Segoe UI's numbers, as Word's prints of Segoe UI Symbol text show: lines set where Segoe UI's are.)
   'segoe ui symbol',
+  // (What Word draws a missing font in whose entry claims Armenian or Georgian letters: the Mac's Helvetica Neue,
+  // fonts.js scriptAlt. Its lines printed 0.8px high without it, samples 3509 and 2290.)
+  'sylfaen',
 ];
 // Fonts no folder here holds, as the editor had them: Word's line per em ("line") and the baseline under the line's
 // top per em ("ascent"), with where each came from. (From each font's own tables, read where it was found.)

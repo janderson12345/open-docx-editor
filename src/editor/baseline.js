@@ -4,6 +4,7 @@
 // difference, measured once per font, size and line height. (Only the paint moves: pagination is unaffected.)
 import { lineHeightOf } from './util.js';
 import { fontMetrics } from '../fonts/wordmetrics.js';
+import { drawsOwn } from '../ooxml/fontprobe.js';
 
 // hhea ascender + line gap, per em (fontMetrics' ascent), of the fonts Word documents use most: the fonts whose text is
 // moved. (Garamond's: Word's first baselines in 42 generated documents, 13.79px under the line's top at 12pt whatever
@@ -18,6 +19,9 @@ export const ASCENT = Object.fromEntries([
   // of new documents in each weight. Segoe UI Symbol likewise, and without it a line found the Calibri after it in its
   // stack, drawn for the letters it lacks, and printed 2px high.)
   'segoe ui light', 'segoe ui semilight', 'segoe ui semibold', 'segoe ui black', 'segoe ui symbol',
+  // (Sylfaen, as Word draws the Mac's Helvetica Neue, fonts.js scriptAlt: its lines printed 0.8px high, the gaps into
+  // and out of them 1.3-2px off, samples 3509 and 2290.)
+  'sylfaen',
 ].map((f) => [f, fontMetrics(f).ascent]));
 // What remains, per font, in px whatever the size: the average error of printed lines against Word's own PDFs, by font
 // and size (tools/word-compare). Times New Roman sits 0.33-0.36px high at every size from 8 to 14pt, so it's a
@@ -50,7 +54,16 @@ export const wordAscent = (family) => (Object.hasOwn(ASCENT, family) ? fontMetri
 // metrics: Segoe UI Symbol drawing Arial Unicode MS's check marks (samples 22, 23 and 25's tables) took its taller
 // ascent for the line and set the cells' text 3.3px low, 2px under Word's.
 const OWN_ONLY = new Set(['segoe ui symbol']);
-export const knownFamily = (cs) => cs.fontFamily.split(',').map((f) => f.replace(/["']/g, '').trim().toLowerCase()).find((f, i) => Object.hasOwn(ASCENT, f) && (i === 0 || !OWN_ONLY.has(f))) || '';
+// And fonts whose numbers count further down the stack only where every font before them is missing: Sylfaen stands in
+// for a missing font whose entry claims Armenian or Georgian letters (fonts.js scriptAlt), but an installed one with
+// such an entry draws its own text (sample 1283's Cambria Math run took Sylfaen's ascent, its line 1.4px low).
+const FALLBACK_ONLY = new Set(['sylfaen']);
+const drawn = new Map();
+const isDrawn = (f) => { if (!drawn.has(f)) drawn.set(f, drawsOwn(f)); return drawn.get(f); };
+export const knownFamily = (cs) => {
+  const fams = cs.fontFamily.split(',').map((f) => f.replace(/["']/g, '').trim().toLowerCase());
+  return fams.find((f, i) => Object.hasOwn(ASCENT, f) && (i === 0 || (!OWN_ONLY.has(f) && (!FALLBACK_ONLY.has(f) || !fams.slice(0, i).some(isDrawn))))) || '';
+};
 /** How far (px) a span's text is raised in its paragraph `el`: its wrappers' vertical-align (not its own), or null when one isn't a length. */
 export function raiseOf(span, el) {
   let r = 0;
