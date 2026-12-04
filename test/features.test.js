@@ -260,3 +260,31 @@ test('a document-wide w:kern reaches the text and the notes, which are otherwise
   assert.equal(rule.exec(css({ kern: 28, size: 24 }))?.[1], 'none'); // (kerned from 14pt: 12pt text isn't)
   assert.doesNotMatch(css({ size: 24 }), rule); // (no w:kern: left as the editor has it, unkerned)
 });
+
+test('a table of contents Word fills in on opening: a dirty field, or an empty one with updateFields', async () => {
+  const { tocOnOpen, findToc } = await import('../src/editor/toc.js');
+  const bytes = load('toc-open.docx');
+  const variant = (edit) => {
+    const f = unzipSync(bytes);
+    for (const [k, fn] of Object.entries(edit)) f[k] = strToU8(fn(strFromU8(f[k])));
+    return new DocxSession(zipSync(f));
+  };
+  const s = new DocxSession(bytes);
+  assert.ok(s.updateFieldsOnOpen);
+  // (The field's end is in the next paragraph, nothing between: both are the table's.)
+  assert.deepEqual(findToc(s.doc), [1, 2]);
+  assert.equal(tocOnOpen(s.doc, s), true);
+  const clean = (x) => x.replace(' w:dirty="true"', '');
+  // Not dirty, but empty and the document asks for its fields updated: rebuilt.
+  assert.equal(tocOnOpen(...((v) => [v.doc, v])(variant({ 'word/document.xml': clean }))), true);
+  // Neither: left as it is.
+  const neither = variant({ 'word/document.xml': clean, 'word/settings.xml': (x) => x.replace('<w:updateFields/>', '') });
+  assert.equal(neither.updateFieldsOnOpen, false);
+  assert.equal(tocOnOpen(neither.doc, neither), false);
+  // updateFields over a table that has its entries: left as it is (Word's page numbers, not ours).
+  const filled = variant({ 'word/document.xml': (x) => clean(x).replace('<w:fldChar w:fldCharType="separate"/></w:r></w:p>', '<w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Introduction</w:t></w:r></w:p>') });
+  assert.equal(tocOnOpen(filled.doc, filled), false);
+  // A dirty field is rebuilt whatever it holds.
+  const dirtyFilled = variant({ 'word/document.xml': (x) => x.replace('<w:fldChar w:fldCharType="separate"/></w:r></w:p>', '<w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Introduction</w:t></w:r></w:p>'), 'word/settings.xml': (x) => x.replace('<w:updateFields/>', '') });
+  assert.equal(tocOnOpen(dirtyFilled.doc, dirtyFilled), true);
+});

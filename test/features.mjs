@@ -467,6 +467,20 @@ const tocBad = toc.find((x) => !(x.sameLine && x.atRight));
 check(toc.length === 30 && !tocBad, `TOC: each page number right-aligned on its tab's line (${toc.filter((x) => x.sameLine && x.atRight).length}/${toc.length}${tocBad ? `; first not: ${JSON.stringify(tocBad)}` : ''})`);
 check(toc.some((x) => x.startsLine), 'TOC: a title with no room left takes its tab and number to the next line');
 
+// A generated document's empty TOC field, marked dirty, with updateFields (mktoc-open.mjs): filled in on opening, as Word
+// does, its "1-2" levels only, with their pages; not an unsaved change, and no undo step.
+await open('toc-open.docx');
+const tocOpen = await page.evaluate(() => {
+  const paras = [...document.querySelectorAll('.odx-content p')].map((p) => p.textContent.replace(/\s+/g, ' ').trim());
+  return { paras: paras.slice(0, 6), dirty: window.odx.dirty };
+});
+check(tocOpen.paras.slice(1, 4).join(' | ') === 'Introduction 2 | Scope 3 | Contract years 4' && !tocOpen.paras.some((p) => /Too deep \d/.test(p)) && tocOpen.dirty === false,
+  `TOC: an empty dirty table is filled in on opening, not as an edit (${JSON.stringify(tocOpen)})`);
+await page.click('.odx-content p');
+await page.keyboard.press('Control+z');
+const tocUndo = await page.evaluate(() => [...document.querySelectorAll('.odx-content p')].some((p) => p.textContent.replace(/\s+/g, ' ').trim() === 'Introduction 2'));
+check(tocUndo, 'TOC: Undo after opening leaves the filled-in table');
+
 // Find goes through every part of the document as Word's does (mkfindall.mjs): the main text, a text box, the header
 // and footer, a footnote and an endnote, opening each part with its match selected; Replace All changes them all.
 // (Ctrl+Home straight after the click that focuses the editor: ProseMirror had taken the caret landing at the start

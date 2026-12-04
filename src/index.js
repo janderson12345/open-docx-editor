@@ -28,6 +28,7 @@ import { listFields, fieldValues, setFieldValues as setFV, setForms as setFormsM
 import { missingFonts, fontsSettled } from './editor/fontcheck.js';
 import { saveDraft, loadDraft, clearDraft, pruneDrafts } from './editor/drafts.js';
 import { updateFields } from './editor/refs.js';
+import { tocOnOpen, updateToc } from './editor/toc.js';
 import { editorAgent } from './agent.js';
 import { setProtection } from './editor/protect.js';
 import { announce } from './editor/live.js';
@@ -143,7 +144,8 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
         collab,
         onChange: (v, tr) => {
           toolbar.update(v);
-          if (!tr.docChanged) return;
+          // (A table of contents filled in as the file opened isn't an edit: open below.)
+          if (!tr.docChanged || tr.getMeta('odx-onopen')) return;
           api.dirty = true;
           keepDraft();
           onChange && onChange(v);
@@ -238,6 +240,17 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
       // pagination runs on the next animation frame
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
       const t4 = performance.now();
+      // A table of contents Word fills in as it opens the file (its field marked dirty, or the document asking for its
+      // fields to be updated with the table still empty: toc.js tocOnOpen), rebuilt from the laid-out pages as Update
+      // Table does: no undo step, and not an unsaved change. Twice, as Insert does, for the room the table itself takes.
+      // (Not in a shared room: each editor in it would rebuild it.)
+      if (!collab && tocOnOpen(view.state.doc, session)) {
+        const v = view;
+        for (let pass = 0; pass < 2 && view === v; pass++) {
+          await v.odx.pages?.settle?.(3000);
+          if (view === v) updateToc(v, { addToHistory: false, onOpen: true });
+        }
+      }
       api.timings = { read: t1 - t0, parse: t2 - t1, editor: t3 - t2, layout: t4 - t3, total: t4 - t0 };
       if (onOpened) onOpened(api.timings, name);
       if (onMissingFonts) api.missingFonts().then((m) => m.length && onMissingFonts(m), () => {});
