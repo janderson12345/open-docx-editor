@@ -163,8 +163,30 @@ export function insertToc(view) {
   return true;
 }
 
+/**
+ * Whether Word would rebuild the document's table of contents as it opens it: its field is marked dirty (the begin
+ * fldChar's w:dirty), or the document asks for its fields to be updated on opening (settings w:updateFields) and the
+ * table has no entries yet. A generated document's TOC is often just that: begin, instruction, separate, end, nothing
+ * between, which Word fills in and the editor showed empty.
+ */
+export function tocOnOpen(doc, session) {
+  const range = findToc(doc);
+  if (!range) return false;
+  let dirty = false, entries = false, depth = 0, inResult = false;
+  for (let i = range[0]; i <= range[1]; i++) {
+    doc.child(i).forEach((c) => {
+      const t = fldType(c);
+      if (t === 'begin') { depth++; if (depth === 1 && /\bw:dirty="(?:true|1|on)"/.test(c.attrs.xml)) dirty = true; }
+      else if (t === 'separate' && depth === 1) inResult = true;
+      else if (t === 'end') { depth--; if (depth === 0) inResult = false; }
+      else if (inResult && c.isText && c.text.trim()) entries = true;
+    });
+  }
+  return dirty || (!!session.updateFieldsOnOpen && !entries);
+}
+
 /** Rebuild the table of contents with the current headings and page numbers. */
-export function updateToc(view, { addToHistory = true } = {}) {
+export function updateToc(view, { addToHistory = true, onOpen = false } = {}) {
   const range = findToc(view.state.doc);
   if (!range) return false;
   const doc = view.state.doc;
@@ -176,6 +198,7 @@ export function updateToc(view, { addToHistory = true } = {}) {
   // (The field keeps its own switches: rebuilt from what they ask for, not the table Insert makes.)
   let fresh = nodes(tocXml(view, range, false, tocInstr(doc, range) || INSTR));
   if (sdt) fresh = fresh.map((n) => n.type.create({ ...n.attrs, sdt }, n.content, n.marks));
-  view.dispatch(view.state.tr.replaceWith(from, to, fresh).setMeta('odx-untracked', true).setMeta('addToHistory', addToHistory));
+  const tr = view.state.tr.replaceWith(from, to, fresh).setMeta('odx-untracked', true).setMeta('addToHistory', addToHistory);
+  view.dispatch(onOpen ? tr.setMeta('odx-onopen', true) : tr);
   return true;
 }

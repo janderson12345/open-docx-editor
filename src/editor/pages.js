@@ -2021,6 +2021,28 @@ export function createPages(view, session, { sheet, scope }) {
   let tbPasses = 0;
   let tbDoc = null; // (the count starts again when the document changes)
   let applied = new Map(); // block index -> { extra px we added above it }
+  // Where each block of the document `applied` was made for starts: an edit that adds or takes out blocks moves its
+  // entries to the blocks' new indexes (remapApplied). Left as they were, the next pass took each push off the block
+  // that now has the index: a table of contents rebuilt from two paragraphs to three, its pushes a block out, settled
+  // on a blank page before the third heading after it.
+  let appliedStarts = null;
+  function remapApplied(tr) {
+    if (!appliedStarts || !applied.size) return;
+    // (The same blocks: only where they start moves, as text is typed.)
+    if (tr.before.childCount === tr.doc.childCount) { appliedStarts = appliedStarts.map((p) => tr.mapping.map(p, 1)); return; }
+    const at = new Map();
+    tr.doc.forEach((n, pos, i) => at.set(pos, i));
+    const next = new Map();
+    for (const [i, a] of applied) {
+      const p = appliedStarts[i];
+      if (p == null) continue;
+      const r = tr.mapping.mapResult(p, 1);
+      const j = r.deletedAfter ? undefined : at.get(r.pos);
+      if (j != null) next.set(j, a);
+    }
+    applied = next;
+    appliedStarts = [...at.keys()];
+  }
   const keep = (node) => node.type === schema.nodes.paragraph && (node.attrs.view.keepNext ?? session.styleProp(node.attrs.styleId, 'keepNext'));
   const paraBreakBefore = (node) => node.type === schema.nodes.paragraph && (node.attrs.view.pageBreakBefore ?? session.styleProp(node.attrs.styleId, 'pageBreakBefore'));
   // A table row starts a page when the first paragraph of its first cell says to, as in Word (the row moves, under its
@@ -2770,6 +2792,8 @@ export function createPages(view, session, { sheet, scope }) {
     }
     const css = [];
     applied = new Map();
+    appliedStarts = [];
+    doc.forEach((node, pos) => appliedStarts.push(pos));
     const index = new Map(blocks.map((b, k) => [b.i, k]));
     const extra = new Map(starts);
     for (const list of pulls.values()) for (const [i, d] of list) addTo(extra, i, d);
@@ -4044,6 +4068,7 @@ export function createPages(view, session, { sheet, scope }) {
     // passes from the same place give the same pages, whatever was on screen before.
     if (sheet.classList.contains('odx-large')) {
       applied = new Map();
+      appliedStarts = null;
       pushRound = null;
       pushState = '';
       pushesKnown = false;
@@ -4074,7 +4099,7 @@ export function createPages(view, session, { sheet, scope }) {
   window.addEventListener('afterprint', afterPrint);
 
   return {
-    update: scheduleIdle,
+    update(tr) { if (tr) remapApplied(tr); scheduleIdle(); },
     /**
      * Promise once the pages are as they will stay: the fonts the text asked for loaded and the layout they set off run
      * now rather than on idle (at most `max` ms). PDF export and the Print button wait for it: a stand-in font requested

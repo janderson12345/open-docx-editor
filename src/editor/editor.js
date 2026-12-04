@@ -830,7 +830,7 @@ export function createEditor(mount, session, { onChange, author = 'Author', coll
       // (A shared document's own attributes, its last section's page setup and header references, go to the room.)
       if (v.odx?.docAttrs && !tr.getMeta('odx-remote') && v.state.doc.attrs.sectPr !== sectPr) v.odx.docAttrs.push(v.state.doc.attrs);
       session.trackRevisions = tracking(v.state).on;
-      if (tr.docChanged && pages) pages.update();
+      if (tr.docChanged && pages) pages.update(tr);
       onChange && v.odx && onChange(v, tr);
     },
   });

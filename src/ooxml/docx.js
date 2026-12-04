@@ -85,6 +85,9 @@ export class DocxSession {
     // went back over it once for each.)
     const setXml = (settings && this.pkg.text(settings)) || '';
     this.autoHyphenation = settingOn(setXml, 'w:autoHyphenation');
+    // Word updates the document's fields as it opens it (w:updateFields: a generated document's empty table of contents
+    // is filled in): editor toc.js tocOnOpen.
+    this.updateFieldsOnOpen = settingOn(setXml, 'w:updateFields');
     this.doNotHyphenateCaps = settingOn(setXml, 'w:doNotHyphenateCaps');
     // The hyphenation zone (twips; 0.25in when not given): a word is hyphenated only where wrapping it whole would leave
     // more room than this at the line's end. Word follows it in a document of Word 2010's layout or older (compatibility
