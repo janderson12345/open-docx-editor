@@ -112,7 +112,9 @@ function snapOff(cs) {
     snapCtx.font = font;
     const m = snapCtx.measureText('H');
     const asc = Math.round(m.fontBoundingBoxAscent), desc = Math.round(m.fontBoundingBoxDescent);
-    off = Number.isFinite(asc + desc) ? Math.floor(asc + (lh - asc - desc) / 2 + 1e-6) - asc - (lh - asc - desc) / 2 : 0;
+    // (To the line box's top, not to where unrounded text would sit, half the leading under it: Arial 10pt cells, their
+    // text 0.17px under their line's top, then measured that much too low, and sample 1351 moved on a row Word keeps.)
+    off = Number.isFinite(asc + desc) ? Math.floor(asc + (lh - asc - desc) / 2 + 1e-6) - asc : 0;
     if (snapCache.size > 500) snapCache.clear();
     snapCache.set(key, off);
   }
@@ -1332,8 +1334,8 @@ export function createPages(view, session, { sheet, scope }) {
       // Word puts a line's extra spacing below its text, so a line runs from its text top to the next line's
       top: n === 0 ? blockTop : natural(l.fragTop),
       bottom: n === lines.length - 1 ? blockBottom : natural(lines[n + 1].fragTop),
-      // (Where the line ends for fitting a split row's lines: the next line's text top as the browser would put it
-      // unrounded, snapOff. Not where the lines are put: those place the text drawn, rounded.)
+      // (Where the line ends for fitting a split row's lines: the next line's line box top, its text top less the
+      // browser's rounding, snapOff. Not where the lines are put: those place the text drawn, rounded.)
       fitBottom: n === lines.length - 1 ? blockBottom : natural(lines[n + 1].at),
       screenTop: l.fragTop,
       left: l.left,
