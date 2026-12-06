@@ -2,6 +2,10 @@
 
 export type DocxSource = Uint8Array | ArrayBuffer | Blob | File | Response;
 
+/** A zoom: 1 is 100%; 'pageWidth' fits the page to the container's width, 'onePage' shows a whole page, 'fitWidth' is
+ *  'pageWidth' never above 100%. */
+export type Zoom = number | 'pageWidth' | 'onePage' | 'fitWidth';
+
 export interface OpenTimings { read: number; parse: number; editor: number; layout: number; total: number }
 
 export interface FieldInfo { tag: string | null; alias: string | null; kind: string; value: string; checked?: boolean; items?: { text: string; value: string }[]; block?: boolean }
@@ -16,6 +20,10 @@ export interface MountOptions {
   /** Names the tracked changes and comments made here. */
   author?: string;
   readOnly?: boolean;
+  /** The zoom the first document opens at (100% if not given): a number (0.1 to 5) or a fitted mode, kept fitting as
+   *  the container resizes. 'fitWidth' suits a viewer in a resizable panel: the page shrinks to the panel's width when
+   *  it is narrower, and stays at 100% when it is wider. Later documents keep the zoom the one before had. */
+  zoom?: Zoom;
   /** Turn tabs or groups off by name, e.g. { review: false, comments: false }. */
   features?: Record<string, boolean>;
   toolbar?: boolean;
@@ -121,8 +129,9 @@ export interface DocxEditorApi {
   protect(options: { edit?: Protection['edit']; formatting?: boolean; password?: string }): Promise<void>;
   /** The zoom the pages are shown at (1 is 100%). The layout, printing and PDF export are always at 100%. */
   readonly zoom: number;
-  /** Show the pages at a zoom (0.1 to 5), or fitted to the window ('pageWidth', 'onePage') as it resizes. */
-  setZoom(zoom: number | 'pageWidth' | 'onePage'): void;
+  /** Show the pages at a zoom (0.1 to 5), or fitted to the window as it resizes: 'pageWidth', 'onePage', or 'fitWidth'
+   *  (Page Width, never above 100%). A zoom the user picks afterwards (View > Zoom, Ctrl+wheel) ends the fitting. */
+  setZoom(zoom: Zoom): void;
   /** Stop protection: false when `password` isn't the document's. */
   unprotect(password?: string): Promise<boolean>;
   /** Edit Anyway (a document marked final or to open read-only; with a password to modify, it): whether it can be edited now. */

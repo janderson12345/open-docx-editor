@@ -128,7 +128,8 @@ fs.writeFileSync('out.docx', s.save());
 - **Command search** (Alt+Q, as in Word for the web): every ribbon command by name, with its shortcut; Enter runs it.
 - **Zoom** (View > Zoom, Ctrl+wheel): 10% to 500%, 100%, One Page, and Page Width, which keeps fitting as the window
   resizes. Only the view changes: the pages break the same, and printing and PDF export are at full size.
-  `editor.setZoom(1.5)` or `editor.setZoom('pageWidth')`; `editor.zoom` gives the zoom now.
+  `editor.setZoom(1.5)` or `editor.setZoom('pageWidth')`; `editor.zoom` gives the zoom now. `'fitWidth'` is Page Width
+  never above 100% (also the `zoom` option, for the first document); a zoom the user picks afterwards ends the fitting.
 - **Edit** with Word-like keys: Ctrl+B/I/U, Ctrl+E/L/R/J, Enter continues lists and turns a
   heading into its "next" style, Tab / Shift+Tab change list level or move between table cells,
   Shift+Enter line break, Ctrl+Enter page break, undo/redo. Toolbar: styles, font, size, colour,
@@ -528,6 +529,8 @@ const editor = mountDocxEditor(el, {
   toolbar: true,                          // false hides the ribbon but keeps editing
   ribbon: 'simple',                       // start with the one-line ribbon ('classic': the full one; without
                                           // it, the user's last choice); the ribbon's own button still switches
+  zoom: 'fitWidth',                       // a viewer in a resizable panel: the page shrinks to the panel's width
+                                          // when it's narrower, never above 100%, fitted again as it resizes
 });
 editor.setReadOnly(false);                // switch at any time
 editor.setFeatures({ review: true });

@@ -1,5 +1,6 @@
 // Zoom, as Word's View > Zoom: the pages drawn larger or smaller, at a percentage or fitted to the window's width (Page
-// Width) or to show a whole page (One Page), fitted again as the window resizes. Only what's shown changes: the pages
+// Width) or to show a whole page (One Page), fitted again as the window resizes; 'fitWidth' is Page Width never above
+// 100% (a viewer in a panel: smaller as the panel narrows, the page's own size where it's wider). Only what's shown changes: the pages
 // are laid out at 100% and drawn scaled (a transform), so every line breaks where it does at 100%, and printing and PDF
 // export are at full size. (Not CSS zoom: that lays the text out again at the zoomed size, where Edge's hinted widths
 // differ, and at 75% four paragraphs of a sample took a line more than at 100%, their page breaks off on screen.)
@@ -7,6 +8,8 @@ import { announce } from './live.js';
 
 export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
 const MIN = 0.1, MAX = 5;
+/** The zooms that fit the window and keep fitting it as it resizes. */
+export const FITS = new Set(['pageWidth', 'onePage', 'fitWidth']);
 
 /**
  * Draws `sheet` at zoom `z`: scaled from its top left, its margins making its box in the canvas the size it is drawn
@@ -48,13 +51,16 @@ export function unscaled(sheet, fn) {
  */
 export function createZoom(mount, sheet, page, onChange = () => {}) {
   let value = 1;
-  let mode = null; // 'pageWidth' | 'onePage' | null (a percentage)
+  let mode = null; // 'pageWidth' | 'onePage' | 'fitWidth' | null (a percentage)
+  // The zoom a fitted mode asks for now, or null while the canvas has no width (a hidden or collapsed panel: fitted
+  // again when it is shown, not drawn at 10% meanwhile).
   const fitted = (m) => {
     const cs = getComputedStyle(mount);
     const w = mount.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     const h = mount.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    if (!(w > 0)) return null;
     const byWidth = w / page.width;
-    return m === 'onePage' ? Math.min(byWidth, h / page.height) : byWidth;
+    return m === 'onePage' ? Math.min(byWidth, h / page.height) : m === 'fitWidth' ? Math.min(1, byWidth) : byWidth;
   };
   // The page moves left to make room for the comments column beside it (editor.css odx-has-markup), by up to half that
   // column's width, but only as far as the window has room: never past the canvas's left edge, where scrolling can't
@@ -66,6 +72,7 @@ export function createZoom(mount, sheet, page, onChange = () => {}) {
     sheet.style.setProperty('--odx-markup-left', `${-Math.min(140, room)}px`);
   };
   const apply = (z, say = true) => {
+    if (z == null) return;
     const next = Math.round(Math.min(MAX, Math.max(MIN, z)) * 1000) / 1000;
     if (next === value && (value === 1 || sheet.style.transform)) return;
     value = next;
@@ -77,9 +84,12 @@ export function createZoom(mount, sheet, page, onChange = () => {}) {
   const api = {
     get value() { return value; },
     get mode() { return mode; },
-    /** A zoom (1 is 100%), or 'pageWidth' / 'onePage' to fit the window and keep fitting it. */
+    /**
+     * A zoom (1 is 100%), or 'pageWidth' / 'onePage' to fit the window and keep fitting it, or 'fitWidth': Page Width
+     * but never above 100%. A percentage, a zoom step or Ctrl+wheel ends the fitting.
+     */
     set(z, quiet = false) {
-      if (z === 'pageWidth' || z === 'onePage') { mode = z; apply(fitted(z), !quiet); }
+      if (FITS.has(z)) { mode = z; apply(fitted(z), !quiet); }
       else { mode = null; apply(Number(z) || 1, !quiet); }
     },
     /** The next zoom step up (dir 1) or down (-1), as Word's zoom buttons go. */

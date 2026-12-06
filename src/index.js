@@ -29,6 +29,7 @@ import { missingFonts, fontsSettled } from './editor/fontcheck.js';
 import { saveDraft, loadDraft, clearDraft, pruneDrafts } from './editor/drafts.js';
 import { updateFields } from './editor/refs.js';
 import { tocOnOpen, updateToc } from './editor/toc.js';
+import { FITS } from './editor/zoom.js';
 import { editorAgent } from './agent.js';
 import { setProtection } from './editor/protect.js';
 import { announce } from './editor/live.js';
@@ -90,7 +91,7 @@ function printOf(bytes) {
  *   Restrict Editing (and Mark as Final, Always open read-only) for a host that enforces its own rights.
  * Change them later with `api.setReadOnly(on)` and `api.setFeatures({...})`.
  */
-export function mountDocxEditor(container, { onChange, onSave, onOpened, onError, fileName = 'document.docx', author = 'Author', readOnly = false, features = {}, toolbar: showToolbar = true, forms = false, pdf = null, onSavePdf, collab = null, onMissingFonts, drafts = false, onDraft, editors = [], mergeData = null, onMerge, ai = null, aiAuthor = 'AI', fonts = {}, ribbon = null } = {}) {
+export function mountDocxEditor(container, { onChange, onSave, onOpened, onError, fileName = 'document.docx', author = 'Author', readOnly = false, features = {}, toolbar: showToolbar = true, forms = false, pdf = null, onSavePdf, collab = null, onMissingFonts, drafts = false, onDraft, editors = [], mergeData = null, onMerge, ai = null, aiAuthor = 'AI', fonts = {}, ribbon = null, zoom: startZoom = 1 } = {}) {
   // The stand-in fonts (this release's on jsDelivr, or the host's copy at fonts.base) and the host's substitutes.
   useFonts(fonts || {});
   const bar = document.createElement('div');
@@ -330,7 +331,8 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
     async whenSettled(maxMs = 10000) { if (opening) await opening; await view?.odx.pages?.settle(maxMs); },
     /** The zoom the pages are shown at (1 is 100%); the layout, printing and PDF export are always at 100%. */
     get zoom() { return view?.odx.zoom.value ?? zoomWas; },
-    /** Show the pages at `zoom` (0.1 to 5), or 'pageWidth' / 'onePage' to fit the window as it resizes. */
+    /** Show the pages at `zoom` (0.1 to 5), or 'pageWidth' / 'onePage' / 'fitWidth' (Page Width, never above 100%) to fit
+     *  the window as it resizes. */
     setZoom(zoom) { if (view) view.odx.zoom.set(zoom); else zoomWas = zoom; },
     /** The pages as a PDF (with the `pdf` option): Promise of its bytes. */
     async exportPdf() {
@@ -412,7 +414,8 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
     container.prepend(draftNote);
   }
   let autoForms = false;
-  let zoomWas = 1;
+  // (The first document's zoom: the `zoom` option, a number 0.1-5 or a fitted mode; 100% for anything else.)
+  let zoomWas = FITS.has(startZoom) || (typeof startZoom === 'number' && startZoom > 0) ? startZoom : 1;
   // Mark as Final, Always open read-only, a password to modify: the document stays read-only until Edit Anyway.
   let softLock = null;
   const softLockOf = (session) => {

@@ -942,6 +942,30 @@ await page.evaluate(() => window.odx.setZoom('pageWidth'));
 await settled(page);
 const fit = await page.evaluate(() => { const sh = window.odx.view.dom.parentElement; const c = sh.parentElement; const cs = getComputedStyle(c); return Math.round(c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - sh.getBoundingClientRect().width); });
 check(Math.abs(fit) <= 1, `Page Width fits the page to the window (${fit}px left over)`);
+// 'fitWidth' (a viewer in a resizable panel): Page Width never above 100%, fitted again as the window resizes, until
+// the user zooms. (1300px wide: the page fits at 100%; 600px: drawn smaller to the window's width.)
+const fitNow = () => page.evaluate(() => { const sh = window.odx.view.dom.parentElement; const c = sh.parentElement; const cs = getComputedStyle(c); return { zoom: window.odx.zoom, left: Math.round(c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - sh.getBoundingClientRect().width), sideways: c.scrollWidth - c.clientWidth }; });
+await page.evaluate(() => window.odx.setZoom('fitWidth'));
+await settled(page);
+const fitWide = await fitNow();
+await page.setViewportSize({ width: 600, height: 950 });
+await page.waitForTimeout(300);
+const fitNarrow = await fitNow();
+await page.setViewportSize({ width: 1300, height: 950 });
+await page.waitForTimeout(300);
+const fitBack = await fitNow();
+check(fitWide.zoom === 1 && fitNarrow.zoom < 1 && Math.abs(fitNarrow.left) <= 1 && fitNarrow.sideways <= 0 && fitBack.zoom === 1, `'fitWidth' shrinks the page to a narrow window and never enlarges it past 100% (${JSON.stringify({ fitWide, fitNarrow, fitBack })})`);
+await page.setViewportSize({ width: 600, height: 950 });
+await page.waitForTimeout(300);
+await page.mouse.move(300, 600);
+await page.keyboard.down('Control');
+await page.mouse.wheel(0, -100);
+await page.keyboard.up('Control');
+const userZoom = await page.evaluate(() => window.odx.zoom);
+await page.setViewportSize({ width: 1300, height: 950 });
+await page.waitForTimeout(300);
+const afterUser = await page.evaluate(() => window.odx.zoom);
+check(Math.abs(userZoom - (fitNarrow.zoom + 0.1)) < 0.06 && afterUser === userZoom, `the user's own zoom (Ctrl+wheel) ends 'fitWidth': kept as the window resizes (${userZoom}, then ${afterUser})`);
 // At 75% the text is the 100% layout drawn smaller (every block's own height as at 100%: Edge's hinted widths at a
 // zoomed size had wrapped some paragraphs a line more), centred, with no room to scroll to beside or below the pages.
 const blockHs = () => page.evaluate(() => [...window.odx.view.dom.children].map((k) => k.offsetHeight).join());
@@ -2188,6 +2212,22 @@ const afterBtn = await ribbonPage.evaluate(() => [document.querySelector('.odx-t
 const afterApi = await ribbonPage.evaluate(() => { window.odx.setRibbon('simple'); return [document.querySelector('.odx-toolbar').classList.contains('odx-simple'), window.odx.ribbon]; });
 check(simpleNow.join() === 'true,simple' && afterBtn.join() === 'false,classic' && afterApi.join() === 'true,simple', `ribbon: 'simple' starts the one-line ribbon over the user's classic; the button and setRibbon() switch it (${simpleNow} | ${afterBtn} | ${afterApi})`);
 await ribbonPage.close();
+
+// The zoom chosen by the page (mountDocxEditor's `zoom`, the demo's ?zoom=): 'fitWidth' in a narrow window opens the
+// first document fitted to it, and fits it again as the window widens, up to 100%; a value it doesn't know is 100%.
+const zoomPage = await browser.newPage({ viewport: { width: 600, height: 900 } });
+await zoomPage.goto(`http://localhost:${server.address().port}/?zoom=fitWidth`);
+await zoomPage.waitForSelector('.odx-content p');
+await zoomPage.waitForTimeout(300);
+const zNarrow = await zoomPage.evaluate(() => window.odx.zoom);
+await zoomPage.setViewportSize({ width: 1300, height: 900 });
+await zoomPage.waitForTimeout(300);
+const zWide = await zoomPage.evaluate(() => window.odx.zoom);
+await zoomPage.goto(`http://localhost:${server.address().port}/?zoom=huge`);
+await zoomPage.waitForSelector('.odx-content p');
+const zUnknown = await zoomPage.evaluate(() => window.odx.zoom);
+check(zNarrow > 0.5 && zNarrow < 1 && zWide === 1 && zUnknown === 1, `zoom: 'fitWidth' opens fitted to a narrow window, at 100% once it is wide; an unknown zoom is 100% (${zNarrow}, ${zWide}, ${zUnknown})`);
+await zoomPage.close();
 
 // Thin compound borders (thinborders-word.docx, made in Word, its print checked: boxes of triple, medium-gap, double and
 // small-gap borders at 0.25 to 1pt, 14 of them under 2.25pt in all): each drawn by a picture of its lines, the box as tall as Word lays it out: its
