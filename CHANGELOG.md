@@ -1,6 +1,34 @@
 # Changelog
 
-## 0.9.2 (2026-12-02)
+## 0.9.3 (2026-12-06)
+
+A table of contents Word fills in on opening is filled in here too, a "fit width, never above 100%" zoom for viewers in
+resizable panels, zoom drawn as a scale of the 100% layout, and more of Word's line rules: lines within 1px of Word's
+prints of about 4,000 real-world documents went from 91.7% to 91.9% (781,025 lines); on the 151-document set, 99.3%.
+
+- **Table of contents on opening**: a TOC whose field is marked dirty, or an empty one in a document that asks for its
+  fields to be updated on opening (`w:updateFields`, as generated documents often do), is built from the laid-out
+  pages once they settle, as Word does when it opens the file. It adds no undo step and doesn't count as an unsaved
+  change; a filled-in TOC that isn't marked dirty keeps Word's page numbers. Not in a co-editing room.
+- **Pagination after edits that add blocks**: the page breaks a layout pass applied now follow their paragraphs
+  through an edit that adds or removes blocks (rebuilding a TOC could leave a blank page).
+- **Zoom `'fitWidth'`**: Page Width, but never above 100%: the page shrinks to the container's width when it is
+  narrower and stays at 100% when it is wider, fitted again as the container resizes (a panel dragged, a phone turned).
+  A zoom the user picks ends the fitting. New `zoom` option for the first document's zoom (`mountDocxEditor(el, {
+  zoom: 'fitWidth' })`) and a `Zoom` type. Fitted zooms now wait while the container has no width (a hidden panel)
+  rather than dropping to 10%.
+- **Zoom drawn as a scale**: the pages are laid out at 100% and drawn scaled, so lines break at every zoom where they
+  do at 100% (at 75% some paragraphs had taken a line more), and printing and PDF export are at full size.
+- **Emptied content controls stay**: an inline content control whose text is all deleted keeps its placeholder,
+  selected so typing replaces it, as in Word; a deletion reaching past it still removes it.
+- **Keys just after focus**: Ctrl+Home, Home or Up pressed straight after a click into the text move the caret, rather
+  than being put back where the click left it.
+- **Line rules**: a line of spaces after a closing line break takes the paragraph mark's size; a split table row's
+  last line fits by where its line box ends, as Word measures it; Sylfaen lines (the stand-in for the Mac's Helvetica
+  Neue) and check boxes in Segoe UI Symbol inside smaller Arial lines sit on Word's baseline.
+- **Fonts**: a full-name-only font the computer lacks is left out of the stack instead of failing, so pictures that
+  waited for their stand-in font are drawn again; no width correction from a probe that measured nothing (a
+  background tab in an embedded browser).
 
 open-metric-fonts 1.2 (14 more Microsoft families), ready signals for hosts and tests (`whenSettled()`, `odx-settled`,
 `odx-find`), PDF export and Print that wait for the pages to settle, the dependencies brought up to date, and more of

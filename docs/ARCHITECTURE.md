@@ -86,12 +86,12 @@ reads saved files back as an independent check that their text survived.
 | `textspans.js` | Each text node in a span of its own, so a line is as tall as its text in any document mode (Word's rule; see docs/LAYOUT.md) |
 | `track.js`, `comments.js`, `balloons.js` | Tracked changes, comments and the markup column |
 | `protect.js` | Restrict Editing enforced: read-only, comments or tracked changes only, editable ranges, locked styles |
-| `zoom.js` | View > Zoom: CSS zoom on the page, the layout measured at 100% (pages.js `unzoomed`) |
+| `zoom.js` | View > Zoom: the 100% layout drawn scaled (a transform), so lines break as at 100%; percentages, Page Width, One Page and `fitWidth` (Page Width never above 100%), fitted again as the container resizes |
 | `cmdsearch.js` | Command search (Alt+Q): every ribbon command by name, run from a list |
 | `fields.js` | Content controls and forms mode |
 | `hfedit.js`, `notes.js`, `txbxedit.js` | Editing headers and footers, notes and text-box text in their own small editors |
 | `imgresize.js`, `charts.js` | Resizing and moving pictures and shapes; the chart dialog |
-| `find.js`, `bookmarks.js`, `toc.js`, `marks.js`, `ruler.js`, `a11y.js`, `live.js` | Find and replace, bookmarks, table of contents, Show/Hide, ruler, accessibility checker, screen-reader announcements |
+| `find.js`, `bookmarks.js`, `toc.js`, `marks.js`, `ruler.js`, `a11y.js`, `live.js` | Find and replace, bookmarks, table of contents (filled in on opening when Word would be), Show/Hide, ruler, accessibility checker, screen-reader announcements |
 | `refs.js` | Reference fields (PAGEREF, REF, STYLEREF) from the laid-out pages; Update Fields (F9) |
 | `autocorrect.js`, `drafts.js`, `fontcheck.js` | AutoCorrect as you type; unsaved changes kept in the browser (IndexedDB); the fonts a document asks for that the computer lacks |
 

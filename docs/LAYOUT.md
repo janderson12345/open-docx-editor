@@ -37,7 +37,8 @@ comments say *why* a rule exists; this file says what the rules are and how to c
    the text have line-height 0. A browser in standards mode otherwise counts each paragraph's own font on every line (its
    strut), making lines of smaller runs, picture lines and empty lines taller. In quirks mode it leaves out boxes
    without text of their own; the rules here reproduce that, so the layout is the same in both modes (99.0% within 1px
-   either way). A line holding only a line break keeps the paragraph's height, as in Word. Set line heights in document
+   either way). A line holding only a line break keeps the paragraph's height, as in Word, and so does a line of plain
+   spaces after a closing line break: it is the paragraph mark's line, and the spaces' own size doesn't set it. Set line heights in document
    content with `--odx-lhv`, not `line-height`, and read a paragraph's with `lineHeightOf` (`editor/util.js`).
 2. **Line pitch** (`editor/lhfix.js`): Edge rounds a font's ascent and descent to whole pixels, so lines come out a
    little shorter than Word's. Each paragraph style gets the line height whose laid-out pitch matches Word's.
@@ -80,7 +81,8 @@ comments say *why* a rule exists; this file says what the rules are and how to c
   w:start + 1, and "continuous" goes on from the section before.
 - A paragraph taller than a page that can't split where it starts moves to the next page and splits there.
 - A table row moves whole when a cell that breaks would keep none of its lines, or when a row with a minimum height
-  doesn't fit that height.
+  doesn't fit that height. A split row keeps a line when the line box's bottom (the next line's top, not its text's
+  as the browser rounds it), plus the cell's bottom padding and the border under the row, is at or above the body's foot.
 - A line carried to the next page goes over with its line box, not its text box, at the page's top.
 - A page break followed by an empty next-page section break makes one new page, not two.
 - A section's first paragraph loses the space after of the paragraph ending the section before.

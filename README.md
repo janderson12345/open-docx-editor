@@ -147,7 +147,8 @@ fs.writeFileSync('out.docx', s.save());
   saved results, as in Word, until updated: F9, References > Update Fields or `api.updateFields()` gives every page
   number, page and cross-reference (with its paragraph number, or "above", "below", "on page 3") and the table of
   contents its value from the pages as laid out (one undoable step). Printing and PDF export update them first, as
-  Word does when it prints.
+  Word does when it prints. A table of contents Word would fill in as it opens the file (its field marked dirty, or
+  empty in a document set to update its fields on opening, as generated documents often are) is filled in on opening.
 - **Drafts** (opt in with `drafts: true`): unsaved changes are kept in the browser a moment after each edit and offered
   back, Restore or Discard, when the same file is opened again after a closed tab or a crash; cleared once saved. They
   stay on that computer, in the site's own browser storage.
@@ -206,8 +207,7 @@ fs.writeFileSync('out.docx', s.save());
 
 - Co-editing shares headers, footers and notes only as each is closed after editing, not keystroke by keystroke.
 - Content controls bound to custom XML: a bound picture can't be changed from the editor (there is no Change Picture
-  command yet), a repeating section's items can't be added or removed from the editor (Word's + button), and deleting
-  all of an inline control's text removes the control rather than bringing back its placeholder.
+  command yet), and a repeating section's items can't be added or removed from the editor (Word's + button).
 - Safari (WebKit) rounds each line to a whole pixel, so long documents can break a page a line earlier than Word.
 - WOPI hosting is tested against a stand-in host, not yet a real one with its own login and proof keys.
 
