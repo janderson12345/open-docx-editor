@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.4 (2026-12-09)
+
+A Save a host can hook: the user saves the document back to where it came from with File > Save, a Save button or
+Ctrl+S, while Create a Copy still downloads. open-xlsx-editor 0.9.4 has the same option.
 
 - **Save back to the host** (`onSaveFile(bytes, fileName)`): with it, File > Save (first in the menu), a Save button
   before the ribbon's tabs and Ctrl+S / Cmd+S call it, one save at a time (the button is disabled while it runs).

@@ -1,6 +1,6 @@
 {
   "name": "open-docx-editor",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Open and edit .docx files in the browser. 100% JavaScript, no server, no Office.",
   "keywords": [
     "docx",
