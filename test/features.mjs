@@ -3206,6 +3206,60 @@ for (const [f, want, what] of [
   await p2.close();
 }
 
+// Save (onSaveFile): no Save and the browser's Ctrl+S without it; with it, File > Save first, the quick-access button
+// and Ctrl+S, one save at a time, marked saved when it resolves, the error shown and still unsaved when it rejects; off
+// when read-only or with features.save false.
+{
+  const noSave = await page.evaluate(() => {
+    const ev = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
+    window.odx.view.dom.dispatchEvent(ev);
+    return { btn: !document.querySelector('.odx-qsave')?.hidden, prevented: ev.defaultPrevented };
+  });
+  await page.click('.odx-rtab:text-is("File")');
+  const noSaveMenu = await page.evaluate(() => [...document.querySelectorAll('.odx-filemenu .odx-fileitem')].map((b) => b.textContent).join('|'));
+  await page.keyboard.press('Escape');
+  check(!noSave.btn && !noSave.prevented && !noSaveMenu.split('|').some((t) => /^\W*Save/.test(t)), `no Save without onSaveFile, and Ctrl+S left to the browser (${JSON.stringify(noSave)}, ${noSaveMenu})`);
+
+  const sp = await browser.newPage({ viewport: { width: 1300, height: 950 } });
+  sp.on('pageerror', (e) => errors.push(e.message));
+  await sp.addInitScript(() => {
+    window.saves = [];
+    window.odxSaveFile = (bytes, name) => new Promise((resolve, reject) => {
+      window.saves.push({ name, zip: bytes[0] === 0x50 && bytes[1] === 0x4b });
+      window.endSave = (err) => (err ? reject(new Error(err)) : resolve());
+    });
+  });
+  await sp.goto(`http://localhost:${server.address().port}/`);
+  await sp.waitForSelector('.odx-content p');
+  await sp.click('.odx-rtab:text-is("File")');
+  const menu = await sp.evaluate(() => [...document.querySelectorAll('.odx-filemenu .odx-fileitem')].map((b) => b.textContent));
+  await sp.keyboard.press('Escape');
+  await sp.click('.odx-content p');
+  await sp.keyboard.type('Saved words');
+  await sp.keyboard.press('Control+s');
+  await sp.keyboard.press('Control+s');
+  const during = await sp.evaluate(() => ({ calls: window.saves.length, saving: window.odx.saving, disabled: document.querySelector('.odx-qsave').disabled, dirty: window.odx.dirty }));
+  await sp.evaluate(() => window.endSave());
+  await sp.waitForFunction(() => !window.odx.saving);
+  const after = await sp.evaluate(() => ({ dirty: window.odx.dirty, disabled: document.querySelector('.odx-qsave').disabled, save: window.saves[0], name: window.odx.fileName }));
+  await sp.keyboard.type(' again');
+  await sp.click('.odx-qsave');
+  await sp.evaluate(() => window.endSave('server down'));
+  await sp.waitForFunction(() => !window.odx.saving);
+  const failedSave = await sp.evaluate(() => ({ calls: window.saves.length, dirty: window.odx.dirty, note: document.querySelector('.odx-savenote')?.textContent || '' }));
+  await sp.evaluate(() => window.odx.setReadOnly(true));
+  await sp.evaluate(() => window.odx.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })));
+  const readOnly = await sp.evaluate(async () => ({ calls: window.saves.length, btn: !document.querySelector('.odx-qsave').hidden, api: await window.odx.requestSave() }));
+  await sp.evaluate(() => { window.odx.setReadOnly(false); window.odx.setFeatures({ save: false }); });
+  const off = await sp.evaluate(() => !document.querySelector('.odx-qsave').hidden);
+  check(/^\W*Save(Ctrl\+S)?$/.test(menu[0] || ''), `with onSaveFile, Save is File's first item (${menu.join('|')})`);
+  check(during.calls === 1 && during.saving && during.disabled && during.dirty && after.save.zip && after.save.name === after.name && !after.dirty && !after.disabled,
+    `Ctrl+S saves once while a save runs, then the document is marked saved (${JSON.stringify({ during, after })})`);
+  check(failedSave.calls === 2 && failedSave.dirty && /server down/.test(failedSave.note), `a failed save is shown above the editor and the document stays unsaved (${JSON.stringify(failedSave)})`);
+  check(readOnly.calls === 2 && !readOnly.btn && readOnly.api === false && !off, `no Save when read-only or with features.save false (${JSON.stringify({ readOnly, off })})`);
+  await sp.close();
+}
+
 check(!errors.length, `no page errors ${errors.join(' | ')}`);
 await browser.close();
 server.close();

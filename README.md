@@ -44,6 +44,22 @@ const out = editor.save();
 await fetch('/files/report.docx', { method: 'PUT', body: out });
 ```
 
+To let the user save it back themselves, give `onSaveFile`: File > Save (first in the menu), a Save button before the
+ribbon's tabs and Ctrl+S (Cmd+S) then call it with the document's bytes, one save at a time. When its promise
+resolves the document is marked saved (`editor.dirty` false); when it rejects, the error is shown above the editor and
+the document stays unsaved. `editor.requestSave()` runs the same save from your own button. Without `onSaveFile`
+there's no Save and Ctrl+S is the browser's; `features: { save: false }` hides it, and it's off when read-only.
+File > Create a Copy still downloads a copy (or goes to `onSave`).
+
+```js
+const editor = mountDocxEditor(el, {
+  onSaveFile: async (bytes, name) => {
+    const r = await fetch(`/files/${encodeURIComponent(name)}`, { method: 'PUT', body: bytes });
+    if (!r.ok) throw new Error(`the server said ${r.status}`);
+  },
+});
+```
+
 Without a build step: download `open-docx-editor.js` and `open-docx-editor.css` from the [Releases page](https://github.com/janderson12345/open-docx-editor/releases)
 (or build them with `npm run build`, into `dist/`) and put them beside your page:
 
@@ -493,7 +509,8 @@ mountDocxEditor(el, {
 ## React, Vue and Angular
 
 Thin wrappers around `mountDocxEditor`, taking its main options as props or inputs (`fileName`, `author`, `readOnly`,
-`features`, `toolbar`, `forms`, and the `onChange`, `onSave`, `onOpened` and `onError` callbacks); for the others
+`features`, `toolbar`, `forms`, and the `onChange`, `onSave`, `onSaveFile`, `onOpened` and `onError` callbacks; Angular's
+`save` and `saveFile` inputs); for the others
 (`pdf`, `collab`, `drafts`, `onMissingFonts`...) mount with `mountDocxEditor` itself. A new `src` opens that document;
 `readOnly`, `forms` and `features` can change at any time; unmounting destroys the editor. Import the stylesheet once.
 
@@ -540,7 +557,7 @@ editor.setRibbon('classic');
 Tab names: `file`, `home`, `insert`, `layout`, `references`, `review`, `view`.
 Group names are their labels in lower case with dashes, for example `comments`, `tracking`, `markup`,
 `header-and-footer`, `footnotes`, `table-of-contents`, `bookmarks`, `page-background`.
-`comments: false` also hides comments in the margin and blocks adding them.
+`comments: false` also hides comments in the margin and blocks adding them. `save: false` hides Save (`onSaveFile`).
 Read-only and forms mode show the document with no tracked-change markup (as Word's "No Markup").
 
 ## Restricted editing

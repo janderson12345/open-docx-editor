@@ -51,7 +51,14 @@ function printOf(bytes) {
  * - `readOnly`: show the document without editing (no ribbon, nothing editable; comments still show).
  * - `features`: turn parts off, e.g. `{ review: false }` (a whole tab), `{ comments: false, tracking: false }`
  *   (groups by their label on any tab; `comments: false` also hides comments in the margin), `{ autocorrect: false }`
- *   (AutoCorrect as you type), `{ newDocument: false, openFile: false }` (File > New and Open).
+ *   (AutoCorrect as you type), `{ newDocument: false, openFile: false }` (File > New and Open), `{ save: false }`
+ *   (Save, below).
+ * - `onSaveFile(bytes, fileName)`: save back to where the host got the file. With it, File > Save (first in the
+ *   menu), a Save button before the ribbon's tabs and Ctrl+S (Cmd+S) call it, one save at a time (the button shows
+ *   Saving… meanwhile); when its promise resolves the document is marked saved (markSaved: the draft is cleared too),
+ *   when it rejects the error is shown above the editor (and passed to onError) and the document stays unsaved.
+ *   `api.requestSave()` runs the same save. Off when read-only or with `features.save: false`; without onSaveFile
+ *   there's no Save and Ctrl+S is the browser's. File > Create a Copy still downloads, or goes to `onSave`.
  * - `toolbar`: false to hide the ribbon entirely.
  * - `ribbon`: 'simple' starts with the one-line simplified ribbon, 'classic' with the full one (without it, the one
  *   the user last chose in this browser); the user can still switch with the ribbon's own button. `setRibbon()`
@@ -91,7 +98,7 @@ function printOf(bytes) {
  *   Restrict Editing (and Mark as Final, Always open read-only) for a host that enforces its own rights.
  * Change them later with `api.setReadOnly(on)` and `api.setFeatures({...})`.
  */
-export function mountDocxEditor(container, { onChange, onSave, onOpened, onError, fileName = 'document.docx', author = 'Author', readOnly = false, features = {}, toolbar: showToolbar = true, forms = false, pdf = null, onSavePdf, collab = null, onMissingFonts, drafts = false, onDraft, editors = [], mergeData = null, onMerge, ai = null, aiAuthor = 'AI', fonts = {}, ribbon = null, zoom: startZoom = 1 } = {}) {
+export function mountDocxEditor(container, { onChange, onSave, onSaveFile, onOpened, onError, fileName = 'document.docx', author = 'Author', readOnly = false, features = {}, toolbar: showToolbar = true, forms = false, pdf = null, onSavePdf, collab = null, onMissingFonts, drafts = false, onDraft, editors = [], mergeData = null, onMerge, ai = null, aiAuthor = 'AI', fonts = {}, ribbon = null, zoom: startZoom = 1 } = {}) {
   // The stand-in fonts (this release's on jsDelivr, or the host's copy at fonts.base) and the host's substitutes.
   useFonts(fonts || {});
   const bar = document.createElement('div');
@@ -113,6 +120,8 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
     merge.fields = fields || (Array.isArray(data) ? null : data?.fields) || null;
   };
   takeMerge(mergeData);
+  let isDirty = false;
+  let edits = 0; // edits made, so a save knows whether any came while its bytes were on the way
   const api = {
     get view() { return view; },
     /**
@@ -187,7 +196,16 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
     setRibbon(mode) { toolbar.setMode(mode); },
     get ribbon() { return toolbar.mode; },
     /** True once the document has been edited since it was opened or last saved with markSaved(). */
-    dirty: false,
+    get dirty() { return isDirty; },
+    set dirty(on) { if (on) edits++; isDirty = !!on; },
+    /**
+     * Save, as the Save button and Ctrl+S do: the document's bytes to the host's `onSaveFile(bytes, fileName)`, one
+     * save at a time (a call while one runs gets that one). Resolves true once saved (the document is marked saved
+     * unless it was edited meanwhile), false when Save is off; rejects with the hook's error, which is also shown.
+     */
+    requestSave() { return requestSave(); },
+    /** True while a save from requestSave(), the Save button or Ctrl+S is running. */
+    get saving() { return !!saving; },
     markSaved() {
       api.dirty = false;
       if (drafts) { clearTimeout(draftTimer); clearDraft(draftKey()); }
@@ -197,6 +215,7 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
     /** Remove the editor and toolbar (e.g. when a Blazor component is disposed). */
     destroy() {
       clearTimeout(draftTimer);
+      container.removeEventListener('keydown', onSaveKey);
       stopCollab();
       if (view) view.odx.destroy();
       view = null;
@@ -479,6 +498,61 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
   }
   const dropView = () => { if (view) view.odx.destroy(); view = null; };
   const fail = (e) => (onError ? onError(e) : console.error(e));
+  // Save (the host's onSaveFile): File > Save, the quick-access button, Ctrl+S and api.requestSave(), one at a time.
+  // Off without onSaveFile (features.save: true alone does nothing), with features.save false, and when read-only.
+  let saving = null;
+  let saveNote = null;
+  const saveOn = () => typeof onSaveFile === 'function' && features.save !== false && !readOnly;
+  const showSaveState = () => toolbar.setSaveState({ on: saveOn(), saving: !!saving });
+  function requestSave() {
+    if (!saveOn() || !view) return Promise.resolve(false);
+    if (saving) return saving;
+    const at = edits;
+    const doc = view;
+    saveNote?.remove();
+    saveNote = null;
+    announce('Saving…');
+    saving = (async () => {
+      try {
+        await onSaveFile(api.save(), name);
+        // (Saved as it was when the save began: an edit made meanwhile, or another document opened, stays unsaved.)
+        if (edits === at && view === doc) api.markSaved();
+        announce('Saved');
+        return true;
+      } catch (e) {
+        showSaveError(e);
+        throw e;
+      } finally {
+        saving = null;
+        showSaveState();
+      }
+    })();
+    showSaveState();
+    return saving;
+  }
+  function showSaveError(e) {
+    saveNote?.remove();
+    saveNote = document.createElement('div');
+    saveNote.className = 'odx-savenote';
+    saveNote.setAttribute('role', 'alert');
+    const text = document.createElement('span');
+    text.textContent = `Couldn’t save ${name}: ${e?.message || e}. Your changes are still here; try Save again.`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Dismiss';
+    b.addEventListener('click', () => { saveNote?.remove(); saveNote = null; view?.focus(); });
+    saveNote.append(text, b);
+    container.prepend(saveNote);
+    fail(e);
+  }
+  const runSave = () => { requestSave().catch(() => {}); };
+  // (Ctrl+S / Cmd+S only while Save is on: otherwise the browser's own, as before.)
+  const onSaveKey = (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's' || !saveOn()) return;
+    e.preventDefault();
+    runSave();
+  };
+  container.addEventListener('keydown', onSaveKey);
   const toolbar = makeToolbar(bar, () => view?.odx?.hfView || view, { onOpen: (f) => api.open(f).catch(fail), onNew: () => api.newDocument(), onReopen: (bytes) => api.open(bytes, name, { reopen: true }), onSave: () => (onSave ? onSave(api.save(), name) : api.download()), onMerge: (records) => {
     try {
       const { bytes } = mergeDocx(api.save(), records);
@@ -493,8 +567,10 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
       }
       announce(`Merged ${records.length} record${records.length === 1 ? '' : 's'}`);
     } catch (e) { fail(e); }
-  }, ai, aiAuthor, onExportPdf: pdf ? () => (onSavePdf ? api.exportPdf().then((b) => onSavePdf(b, name.replace(/\.docx$/i, '') + '.pdf')) : api.downloadPdf()).catch(fail) : null, protection: { get: () => api.protection, protect: (o) => api.protect(o).catch(fail), unprotect: (pw) => api.unprotect(pw) }, ribbon });
+  }, ai, aiAuthor, onExportPdf: pdf ? () => (onSavePdf ? api.exportPdf().then((b) => onSavePdf(b, name.replace(/\.docx$/i, '') + '.pdf')) : api.downloadPdf()).catch(fail) : null, protection: { get: () => api.protection, protect: (o) => api.protect(o).catch(fail), unprotect: (pw) => api.unprotect(pw) }, ribbon,
+    save: { on: saveOn, saving: () => !!saving, run: runSave } });
   function applyMode() {
+    showSaveState();
     bar.style.display = readOnly || forms || !showToolbar ? 'none' : '';
     container.classList.toggle('odx-readonly', readOnly);
     container.classList.toggle('odx-no-markup', readOnly || forms);
@@ -509,6 +585,7 @@ export function mountDocxEditor(container, { onChange, onSave, onOpened, onError
     view.odx.pages.update();
   }
   toolbar.setFeatures(features);
+  showSaveState();
   // Co-editing: the room's document, or a new one as the room's first; one opened elsewhere opens here too.
   let stopCollab = () => {};
   if (collab) {

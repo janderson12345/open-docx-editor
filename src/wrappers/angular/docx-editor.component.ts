@@ -26,6 +26,8 @@ export class DocxEditorComponent implements AfterViewInit, OnChanges, OnDestroy 
   @Input() forms = false;
   /** Replaces the download when the user saves. */
   @Input() save: ((bytes: Uint8Array, fileName: string) => void) | null = null;
+  /** Saves back to where the file came from: File > Save, the Save button and Ctrl+S (may return a promise). */
+  @Input() saveFile: ((bytes: Uint8Array, fileName: string) => void | Promise<unknown>) | null = null;
   @Output() changed = new EventEmitter<unknown>();
   @Output() opened = new EventEmitter<{ timings: unknown; fileName: string }>();
   @Output() failed = new EventEmitter<unknown>();
@@ -44,6 +46,7 @@ export class DocxEditorComponent implements AfterViewInit, OnChanges, OnDestroy 
         fileName: this.fileName, author: this.author, readOnly: this.readOnly, features: this.features || {}, toolbar: this.toolbar, ...(this.ribbon ? { ribbon: this.ribbon } : {}), forms: this.forms,
         onChange: (view: unknown) => this.zone.run(() => this.changed.emit(view)),
         onSave: this.save ? (bytes: Uint8Array, name: string) => this.zone.run(() => this.save!(bytes, name)) : undefined,
+        onSaveFile: this.saveFile ? (bytes: Uint8Array, name: string) => this.zone.run(() => this.saveFile!(bytes, name)) : undefined,
         onOpened: (timings: unknown, name: string) => this.zone.run(() => this.opened.emit({ timings, fileName: name })),
         onError: (e: unknown) => this.zone.run(() => this.failed.emit(e)),
       });

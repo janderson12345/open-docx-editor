@@ -6,7 +6,8 @@ import { mountDocxEditor } from '../index.js';
 
 /**
  * Props: `src` (bytes, File, Blob or Response to open; a new value opens it), `fileName`, `author`, `readOnly`,
- * `features`, `toolbar`, `ribbon` ('simple' or 'classic'), `forms`, `onSave` (a function: replaces the download).
+ * `features`, `toolbar`, `ribbon` ('simple' or 'classic'), `forms`, `onSave` (a function: replaces the download),
+ * `onSaveFile` (a function: File > Save, the Save button and Ctrl+S; may return a promise).
  * Events: `change(view)`, `opened(timings, fileName)`, `error(error)`, `ready(api)`.
  * The component's public instance (a template ref) has `api`, the editor's API (mountDocxEditor's): `api.save()`...
  */
@@ -22,6 +23,7 @@ export const DocxEditor = defineComponent({
     ribbon: { type: String, default: null },
     forms: { type: Boolean, default: false },
     onSave: { type: Function, default: null },
+    onSaveFile: { type: Function, default: null },
   },
   emits: ['change', 'opened', 'error', 'ready'],
   setup(props, { emit, expose }) {
@@ -33,6 +35,7 @@ export const DocxEditor = defineComponent({
         fileName: props.fileName, author: props.author, readOnly: props.readOnly, features: props.features || {}, toolbar: props.toolbar, ribbon: props.ribbon, forms: props.forms,
         onChange: (view) => emit('change', view),
         onSave: props.onSave ? (bytes, name) => props.onSave(bytes, name) : undefined,
+        onSaveFile: props.onSaveFile ? (bytes, name) => props.onSaveFile(bytes, name) : undefined,
         onOpened: (timings, name) => emit('opened', timings, name),
         onError: fail,
       });

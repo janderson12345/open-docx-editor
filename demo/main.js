@@ -10,7 +10,8 @@ const onMissingFonts = (fonts) => {
   note.hidden = false;
 };
 // (drafts: unsaved changes kept in this browser and offered back when the same file is opened again)
-// (window.odxAi: an AI model for Home > AI Writing, when the page has one: the tests give a stand-in.)
+// (window.odxAi: an AI model for Home > AI Writing, when the page has one: the tests give a stand-in. window.odxSaveFile:
+// the host's Save (onSaveFile), likewise.)
 // (?omf=<folder> loads the open-metric-fonts stand-ins from a copy there, ?omf=off not at all; by default from jsDelivr.
 // ?ribbon=simple or classic: the ribbon's layout to start with. ?zoom=fitWidth, pageWidth, onePage or a number: the zoom.)
 const params = new URLSearchParams(window.location.search);
@@ -18,7 +19,7 @@ const omf = params.get('omf');
 const ribbon = params.get('ribbon');
 const zoomParam = params.get('zoom');
 const zoom = zoomParam && (Number.isFinite(+zoomParam) ? +zoomParam : zoomParam);
-const editor = mountDocxEditor(app, { pdf: exportPdf, onMissingFonts, drafts: true, ai: window.odxAi || null, fonts: { base: './dist/fonts/', ...(omf ? { omf: omf === 'off' ? false : omf } : {}) }, ...(ribbon ? { ribbon } : {}), ...(zoom ? { zoom } : {}), onOpened: () => { note.hidden = true; } });
+const editor = mountDocxEditor(app, { pdf: exportPdf, onMissingFonts, drafts: true, ai: window.odxAi || null, fonts: { base: './dist/fonts/', ...(omf ? { omf: omf === 'off' ? false : omf } : {}) }, ...(ribbon ? { ribbon } : {}), ...(zoom ? { zoom } : {}), ...(window.odxSaveFile ? { onSaveFile: (b, n) => window.odxSaveFile(b, n) } : {}), onOpened: () => { note.hidden = true; } });
 window.odx = editor; // handy for debugging and tests
 
 // Drag a .docx onto the page to open it.

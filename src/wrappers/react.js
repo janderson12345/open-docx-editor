@@ -7,7 +7,7 @@ import { mountDocxEditor } from '../index.js';
 /**
  * Props: `src` (bytes, File, Blob or Response to open; a new value opens it), `fileName`, `author`, `readOnly`,
  * `features`, `toolbar`, `ribbon` ('simple' or 'classic'), `forms`, and the callbacks `onChange(view)`, `onSave(bytes, fileName)`,
- * `onOpened(timings, fileName)`, `onError(error)`, `onReady(api)`; `className` and `style` for the container.
+ * `onSaveFile(bytes, fileName)` (File > Save, the Save button and Ctrl+S; may return a promise), `onOpened(timings, fileName)`, `onError(error)`, `onReady(api)`; `className` and `style` for the container.
  * The ref is the editor's API (mountDocxEditor's): `save()`, `download()`, `getFieldValues()`, `view`...
  */
 export const DocxEditor = forwardRef(function DocxEditor(props, ref) {
@@ -23,6 +23,7 @@ export const DocxEditor = forwardRef(function DocxEditor(props, ref) {
       fileName, author, readOnly, features, toolbar, ribbon, forms,
       onChange: (view) => cb.current.onChange?.(view),
       onSave: cb.current.onSave ? (bytes, name) => cb.current.onSave(bytes, name) : undefined,
+      onSaveFile: cb.current.onSaveFile ? (bytes, name) => cb.current.onSaveFile(bytes, name) : undefined,
       onOpened: (timings, name) => cb.current.onOpened?.(timings, name),
       onError: (e) => (cb.current.onError ? cb.current.onError(e) : console.error(e)),
     });

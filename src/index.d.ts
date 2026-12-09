@@ -12,8 +12,13 @@ export interface FieldInfo { tag: string | null; alias: string | null; kind: str
 
 export interface MountOptions {
   onChange?: (view: unknown) => void;
-  /** Replaces the default download when the user saves (e.g. upload to your server). */
+  /** Replaces the default download of File > Create a Copy (e.g. upload a copy to your server). */
   onSave?: (bytes: Uint8Array, fileName: string) => void;
+  /** Save back to where the file came from: with it, File > Save, a Save button before the ribbon's tabs and Ctrl+S
+   *  (Cmd+S) call it with the document's bytes, one save at a time. When the promise it returns resolves, the
+   *  document is marked saved (markSaved); when it rejects, the error is shown above the editor and it stays unsaved.
+   *  `features.save: false` hides Save; it is always off when read-only. */
+  onSaveFile?: (bytes: Uint8Array, fileName: string) => void | Promise<unknown>;
   onOpened?: (timings: OpenTimings, fileName: string) => void;
   onError?: (error: unknown) => void;
   fileName?: string;
@@ -24,7 +29,7 @@ export interface MountOptions {
    *  the container resizes. 'fitWidth' suits a viewer in a resizable panel: the page shrinks to the panel's width when
    *  it is narrower, and stays at 100% when it is wider. Later documents keep the zoom the one before had. */
   zoom?: Zoom;
-  /** Turn tabs or groups off by name, e.g. { review: false, comments: false }. */
+  /** Turn tabs or groups off by name, e.g. { review: false, comments: false }; `save: false` hides Save (onSaveFile). */
   features?: Record<string, boolean>;
   toolbar?: boolean;
   /** Start with the one-line simplified ribbon ('simple') or the full one ('classic'); without it, the user's last
@@ -162,6 +167,11 @@ export interface DocxEditorApi {
   downloadPdf(fileName?: string): Promise<Uint8Array>;
   /** Clears `dirty` and, with `drafts`, the draft kept in the browser. */
   markSaved(): void;
+  /** Save as the Save button does (onSaveFile): true once saved, false when Save is off; rejects with the hook's
+   *  error. A call while a save runs gets that save. */
+  requestSave(): Promise<boolean>;
+  /** True while a save (requestSave, the Save button or Ctrl+S) is running. */
+  readonly saving: boolean;
   /** The draft of unsaved changes kept for the open document, or null (with `drafts`). */
   draft(): Promise<Draft | null>;
   setReadOnly(on: boolean): void;

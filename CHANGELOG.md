@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Save back to the host** (`onSaveFile(bytes, fileName)`): with it, File > Save (first in the menu), a Save button
+  before the ribbon's tabs and Ctrl+S / Cmd+S call it, one save at a time (the button is disabled while it runs).
+  When its promise resolves the document is marked saved (and a kept draft cleared, unless it was edited meanwhile);
+  when it rejects, the error is shown above the editor and the document stays unsaved. `api.requestSave()` runs the
+  same save and `api.saving` says one is running; `features.save: false` hides it, and it's off when read-only.
+  Without `onSaveFile` nothing changes: no Save, and Ctrl+S is the browser's. File > Create a Copy still downloads (or
+  goes to `onSave`). The React and Vue wrappers take `onSaveFile`, Angular's a `saveFile` input.
+
 ## 0.9.3 (2026-12-06)
 
 A table of contents Word fills in on opening is filled in here too, a "fit width, never above 100%" zoom for viewers in

@@ -58,7 +58,7 @@ const MARGINS = [['Normal', 1440, 1440, 1440, 1440], ['Narrow', 720, 720, 720, 7
  *   document after a page setup change (size, margins, orientation); protection: { get(), protect(opts),
  *   unprotect(password) } for Review > Restrict Editing (the editor API's)
  */
-export function createToolbar(container, getView, { onOpen, onNew, onSave, onReopen, onExportPdf, onMerge, ai = null, aiAuthor = 'AI', protection = null, ribbon: ribbonMode = null } = {}) {
+export function createToolbar(container, getView, { onOpen, onNew, onSave, onReopen, onExportPdf, onMerge, ai = null, aiAuthor = 'AI', protection = null, ribbon: ribbonMode = null, save = null } = {}) {
   const kit = ribbonKit(container, getView);
   const { run, withView, btn, grp, col, line, pop, openMenu, closeMenu, item, menu, pick } = kit;
   const ruler = createRuler(() => { const v = getView(); return v; });
@@ -709,7 +709,10 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
   const tabBtns = {};
   const strip = el('div', { class: 'odx-tabs' });
   const tablist = el('div', { class: 'odx-tablist', role: 'tablist', 'aria-label': 'Ribbon tabs' });
-  strip.append(tablist);
+  // Save on the quick-access bar, before the tabs (shown with the host's onSaveFile; setSaveState).
+  const saveBtn = el('button', { type: 'button', class: 'odx-qsave', title: 'Save (Ctrl+S)', 'aria-label': 'Save', hidden: true,
+    onmousedown: (e) => { e.preventDefault(); if (!saveBtn.disabled) save?.run(); } }, el('span', { class: 'odx-ico', 'aria-hidden': 'true' }, '💾'));
+  strip.append(saveBtn, tablist);
   let panelSeq = 0;
   const ribbonId = `odx-rb${Math.random().toString(36).slice(2, 7)}`;
   const body = el('div', { class: 'odx-ribbon' });
@@ -748,6 +751,8 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
     el('span', { class: 'odx-ctxico', 'aria-hidden': 'true' }, icon), el('span', {}, label), hint.startsWith('Ctrl') && el('small', {}, hint));
   function openFileMenu(owner) {
     openMenu(owner, () => [el('div', { class: 'odx-filemenu', role: 'none' },
+      // Save: back to where the host got the file (its onSaveFile), shown only when it gave one.
+      save?.on() && fileItem('💾', save.saving() ? 'Saving…' : 'Save', () => save.run(), 'Ctrl+S'),
       // (Off with features { newDocument: false, openFile: false }: an editor tied to one file, as a WOPI host's is.)
       features.newDocument !== false && fileItem('⊕', 'New', () => onNew()),
       features.openFile !== false && fileItem('📂', 'Open', () => fileInput.click()),
@@ -854,6 +859,13 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
 
   return {
     setFeatures(f) { features = { ...features, ...f }; applyFeatures(); },
+    /** The Save button: shown or not, and disabled while a save is running. */
+    setSaveState({ on, saving }) {
+      saveBtn.hidden = !on;
+      saveBtn.disabled = !!saving;
+      saveBtn.title = saving ? 'Saving…' : 'Save (Ctrl+S)';
+      saveBtn.setAttribute('aria-busy', String(!!saving));
+    },
     /** The ribbon's layout: 'simple' (one line) or 'classic'. */
     setMode(mode) { setSimple(mode === 'simple'); },
     get mode() { return simple ? 'simple' : 'classic'; },
