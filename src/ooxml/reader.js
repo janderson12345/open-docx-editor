@@ -1345,7 +1345,14 @@ function readTable(tbl, ctx) {
         const w = kid(pr, 'tcW');
         return !kid(pr, 'gridSpan') && w && attr(w, 'type') === 'dxa' ? px(attr(w, 'w')) : null;
       });
-      return tcs.length === grid.length && !kid(kid(tr, 'trPr'), 'gridBefore') && ws.every((w) => w > 0) ? ws : null;
+      if (!(tcs.length === grid.length && !kid(kid(tr, 'trPr'), 'gridBefore') && ws.every((w) => w > 0))) return null;
+      // (Cells set apart, w:tblCellSpacing: each cell's width is its columns' less its share of the gaps, as Word writes
+      // it; with that share back they are the grid's. Taken for the columns, a sample's one-column table of 8078tw cells
+      // under an 8138tw grid was 4px narrower than Word's, its lines of underscores wrapped.)
+      const spEl = kid(kid(tr, 'trPr'), 'tblCellSpacing') || kid(kid(tr, 'tblPrEx'), 'tblCellSpacing') || kid(tblPr, 'tblCellSpacing');
+      const sp = spEl && attr(spEl, 'type') !== 'nil' ? Math.min(Number(attr(spEl, 'w') || 0), 1584) : 0;
+      const gap = sp > 0 ? ((tcs.length + 1) * 2 * px(sp)) / tcs.length : 0;
+      return ws.map((w) => Math.round((w + gap) * 100) / 100);
     };
     // The first row's, or (its cells merged across columns: a heading row over the columns) the first row with a cell
     // in each column (generators' placeholder grids, 100-twip columns under a merged title row, laid out by those).

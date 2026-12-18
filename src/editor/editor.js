@@ -14,7 +14,7 @@ import { history, undo, redo } from 'prosemirror-history';
 import { autocorrectPlugin } from './autocorrect.js';
 import { updateFieldsCommand } from './refs.js';
 import { tableEditing, columnResizing, goToNextCell, TableMap, TableView } from 'prosemirror-tables';
-import { listCounter, resolveStyle, tableCellCss, tableStylesCss, tablePlacementCss, firstCellBorders } from '../ooxml/styles.js';
+import { listCounter, resolveStyle, tableCellCss, tableStylesCss, tablePlacementCss, firstCellBorders, tableSpacing, spaceColumns } from '../ooxml/styles.js';
 import { parseXml } from '../ooxml/xml.js';
 import { ZERO_WIDTH } from '../ooxml/reader.js';
 import { borderCss } from '../ooxml/props.js';
@@ -93,6 +93,9 @@ class StyledTableView extends TableView {
       if (grid.length) this.table.setAttribute('data-grid', grid.join(','));
       else this.table.removeAttribute('data-grid');
       keepFitted(this.table);
+      // Cells set apart (w:tblCellSpacing): the columns drawn where Word's cell boxes are (styles.js spacedColumns).
+      const spacing = tableSpacing(node);
+      if (spacing) spaceColumns([...this.colgroup.children], cellsOf(node), spacing);
     }
     // The table's placement, set property by property: the wrapper's style also carries the view's decorations (the
     // page push's margin-top), which a whole new style attribute would wipe out on each update (a click moving the caret
@@ -143,6 +146,22 @@ function autofitContents(node) {
   return all;
 }
 
+/** A table's cells by the grid: { node, row, col, rowspan, colspan, tcPr } (spacedBoxes). */
+function cellsOf(table) {
+  const map = TableMap.get(table);
+  const out = [];
+  const seen = new Set();
+  for (const rel of map.map) {
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    const node = table.nodeAt(rel);
+    if (!node || !node.type.spec.tableRole?.includes('cell')) continue;
+    const r = map.findCell(rel);
+    out.push({ node, row: r.top, col: r.left, rowspan: r.bottom - r.top, colspan: r.right - r.left, tcPr: node.attrs.tcPr });
+  }
+  return out;
+}
+
 /** Cell borders/shading for one table, from its style, tblLook and direct formatting (cached per table shape). */
 const byTable = new WeakMap(); // unchanged tables keep their node identity between edits
 
@@ -161,10 +180,11 @@ function tableCells(table, pos, cache, session) {
     const rect = map.findCell(rel);
     cells.push({ rel, node, row: rect.top, col: rect.left, rowspan: rect.bottom - rect.top, colspan: rect.right - rect.left, tcPr: node.attrs.tcPr, vmTops: node.attrs.vmTops });
   }
-  const key = session.compatMode + '|' + table.attrs.tblPr + '|' + map.width + 'x' + map.height + '|' + cells.map((c) => `${c.row},${c.col},${c.rowspan},${c.colspan},${c.tcPr.map((x) => x[1]).join('')},${(c.vmTops || []).join('.')}`).join(';');
+  const spacing = tableSpacing(table); // (w:tblCellSpacing, row by row)
+  const key = session.compatMode + '|' + table.attrs.tblPr + '|' + (spacing ? spacing.join(',') + '|' + cells.map((c) => (c.node.attrs.colwidth || []).join(' ')).join(',') : '') + '|' + map.width + 'x' + map.height + '|' + cells.map((c) => `${c.row},${c.col},${c.rowspan},${c.colspan},${c.tcPr.map((x) => x[1]).join('')},${(c.vmTops || []).join('.')}`).join(';');
   let res = cache.get(key);
   if (!res) {
-    res = tableCellCss(session.styles, table.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode);
+    res = tableCellCss(session.styles, table.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode, spacing);
     if (cache.size > 500) cache.clear();
     cache.set(key, res);
   }
@@ -327,7 +347,7 @@ function paragraphPlugin(session) {
           if (node.type === schema.nodes.table) {
             // (Its column: its own section's, which may be narrower than the last's, a portrait page before landscape ones.)
             const own = parent === doc ? sides.get(index) || [0, 0] : null;
-            const place = tablePlacementCss(session.styles, node.attrs.tblPr, session.compatMode, parseXml, node.attrs.tblGrid, own ? page.width - page.left - page.right - own[0] - own[1] : 0, firstCellBorders(node));
+            const place = tablePlacementCss(session.styles, node.attrs.tblPr, session.compatMode, parseXml, node.attrs.tblGrid, own ? page.width - page.left - page.right - own[0] - own[1] : 0, tableSpacing(node) ? '' : firstCellBorders(node)); // (set apart, the first cell's own line isn't the table's edge)
             if (!/(?:^|;)float:/.test(place || '')) { tableEdges(node, before); edgePrev = mark; }
             noRoom = /--odx-fnoroom/.test(place || '') ? 40 : 0;
             fUnder = noRoom ? Number(/(?:^|;)margin-top:([\d.]+)px/.exec(place)?.[1] || 0) : null;
