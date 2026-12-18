@@ -119,6 +119,7 @@
 .odx-content p.odx-endbreak::after { content: "\200b"; }
 .odx-content p.odx-tabend::after { content: "\2060"; } /* (text, then tabs to its end: a line the tabs run over onto is a line of the text's, pararules.js. A word joiner: no line break before it, after tabs that reach the margin) */
 .odx-hf p.odx-endbreak::after { content: "\200b"; font-size: var(--odx-endmark); } /* (a header's or footer's: hfstory.js sizeStoryLines) */
+@media print { .odx-hf > p[data-fabs] { top: auto !important; } } /* a frame taken out of the flow where it floated (hfstory.js settleStoryFrames) stays there: the print shift's top (baseline.js) would set it that far below the story's top (hfframe-word f15: the number on the line above its own, f01 1.24px low with the shift as a translate; as it floated, the number on Word's baseline within 0.3px) */
 .odx-content p.odx-endbreak[style*="--odx-endmark"]::after { font-size: var(--odx-endmark); } /* (in the paragraph mark's size and font: pararules.js) */
 .odx-content p.odx-endbreak[style*="--odx-endfont"]::after { font-family: var(--odx-endfont); line-height: calc(var(--odx-lhv) * var(--odx-endk)); }
 /* (The closing break's own run adds nothing to the line it ends: Word's prints of 48 generated documents, a 12pt break
