@@ -2,7 +2,7 @@ import './setup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from '@xmldom/xmldom';
-import { readStyles, tableCellCss, tableStylesCss } from '../src/ooxml/styles.js';
+import { readStyles, tableCellCss, tableStylesCss, firstRowSpan } from '../src/ooxml/styles.js';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const cond = (type, fill) => `<w:tblStylePr w:type="${type}"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr></w:tblStylePr>`;
@@ -190,4 +190,49 @@ test('a quote in the default paragraph style\'s id stays inside its selector', (
   const css = tableStylesCss('.d', info, {});
   assert.ok(css.includes('data-style="N\\"],x{background:red}[y=\\""]'), 'the id is there, its quotes escaped');
   assert.ok(!/data-style="N"\]/.test(css), 'and never closes its attribute selector early');
+});
+
+// A header-row style: a 0.5pt table line, a 1.5pt line under its header row, header and band shading.
+const HEAD = (() => {
+  const line = (side, sz) => `<w:${side} w:val="single" w:sz="${sz}" w:space="0" w:color="000000"/>`;
+  const xml = `<w:styles ${W}><w:style w:type="table" w:styleId="Head"><w:name w:val="Head"/>`
+    + `<w:tblPr><w:tblBorders>${line('top', 4)}${line('bottom', 4)}${line('insideH', 4)}</w:tblBorders></w:tblPr>`
+    + `<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr><w:tcPr><w:tcBorders>${line('bottom', 12)}</w:tcBorders><w:shd w:val="clear" w:color="auto" w:fill="111111"/></w:tcPr></w:tblStylePr>`
+    + '<w:tblStylePr w:type="band1Horz"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="CCCCCC"/></w:tcPr></w:tblStylePr></w:style></w:styles>';
+  return readStyles({ partByType: () => 'styles.xml', xml: () => new DOMParser().parseFromString(xml, 'text/xml') });
+})();
+const HEAD_PR = '<w:tblPr><w:tblStyle w:val="Head"/><w:tblLook w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>';
+const HDR = '<w:trPr><w:tblHeader/></w:trPr>';
+// Each row's shade, whether it is bold, and the width of the line under it.
+const headRows = (trPrs) => {
+  const cells = trPrs.map((_, row) => ({ row, col: 0, rowspan: 1, colspan: 1, tcPr: [] }));
+  return tableCellCss(HEAD, HEAD_PR, trPrs.length, 1, cells, parseXml, {}, 15, firstRowSpan(HEAD, HEAD_PR, trPrs)).css
+    .map((c) => [/background-color:#(\w+)/.exec(c)?.[1] || '', /font-weight:bold/.test(c), /--odx-bdb:([\d.]+)px/.exec(c)?.[1] || '']);
+};
+
+test('the header rows at a table\'s top all take its style\'s header-row formatting, as one part of the table', () => {
+  assert.deepEqual(firstRowSpan(HEAD, HEAD_PR, [HDR, HDR, HDR, null, null]), { rows: 3, joined: 3 });
+  assert.deepEqual(headRows([HDR, HDR, HDR, null, null, null]), [
+    ['111111', true, '0.667'], ['111111', true, '0.667'], ['111111', true, '2'], // the 1.5pt line under the last only
+    ['CCCCCC', false, '0.667'], ['', false, '0.667'], ['CCCCCC', false, ''], // the bands start after them
+  ]);
+  // A header row after a row that isn't one: only the run from the top counts.
+  assert.deepEqual(firstRowSpan(HEAD, HEAD_PR, [HDR, HDR, null, HDR]), { rows: 2, joined: 2 });
+  assert.deepEqual(firstRowSpan(HEAD, HEAD_PR, [null, null, HDR, HDR]), { rows: 1, joined: 1 });
+});
+
+test('header rows under a first row that isn\'t one, or filling the table, take the header-row formatting each on its own', () => {
+  assert.deepEqual(firstRowSpan(HEAD, HEAD_PR, [null, HDR, HDR, null]), { rows: 3, joined: 1 });
+  assert.deepEqual(headRows([null, HDR, HDR, null]), [['111111', true, '2'], ['111111', true, '2'], ['111111', true, '2'], ['CCCCCC', false, '']]);
+  // Every row a header row: so, each row its own.
+  assert.deepEqual(firstRowSpan(HEAD, HEAD_PR, [HDR, HDR, HDR]), { rows: 3, joined: 1 });
+  assert.deepEqual(headRows([HDR, HDR, HDR]), [['111111', true, '2'], ['111111', true, '2'], ['111111', true, '']]);
+});
+
+test('without the header-row look, header rows are formatted as any other row', () => {
+  const pr = HEAD_PR.replace('w:firstRow="1"', 'w:firstRow="0"');
+  const trPrs = [HDR, HDR, null];
+  const cells = trPrs.map((_, row) => ({ row, col: 0, rowspan: 1, colspan: 1, tcPr: [] }));
+  const css = tableCellCss(HEAD, pr, 3, 1, cells, parseXml, {}, 15, firstRowSpan(HEAD, pr, trPrs)).css;
+  assert.deepEqual(css.map((c) => /background-color:#(\w+)/.exec(c)?.[1] || ''), ['CCCCCC', '', 'CCCCCC']);
 });

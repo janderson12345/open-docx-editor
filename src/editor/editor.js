@@ -14,7 +14,7 @@ import { history, undo, redo } from 'prosemirror-history';
 import { autocorrectPlugin } from './autocorrect.js';
 import { updateFieldsCommand } from './refs.js';
 import { tableEditing, columnResizing, goToNextCell, TableMap, TableView } from 'prosemirror-tables';
-import { listCounter, resolveStyle, tableCellCss, tableStylesCss, tablePlacementCss, firstCellBorders } from '../ooxml/styles.js';
+import { listCounter, resolveStyle, tableCellCss, firstRowSpan, tableStylesCss, tablePlacementCss, firstCellBorders } from '../ooxml/styles.js';
 import { parseXml } from '../ooxml/xml.js';
 import { ZERO_WIDTH } from '../ooxml/reader.js';
 import { borderCss } from '../ooxml/props.js';
@@ -161,10 +161,13 @@ function tableCells(table, pos, cache, session) {
     const rect = map.findCell(rel);
     cells.push({ rel, node, row: rect.top, col: rect.left, rowspan: rect.bottom - rect.top, colspan: rect.right - rect.left, tcPr: node.attrs.tcPr, vmTops: node.attrs.vmTops });
   }
-  const key = session.compatMode + '|' + table.attrs.tblPr + '|' + map.width + 'x' + map.height + '|' + cells.map((c) => `${c.row},${c.col},${c.rowspan},${c.colspan},${c.tcPr.map((x) => x[1]).join('')},${(c.vmTops || []).join('.')}`).join(';');
+  const trPrs = [];
+  table.forEach((row) => trPrs.push(row.attrs.trPr));
+  const firstRows = firstRowSpan(session.styles, table.attrs.tblPr, trPrs);
+  const key = session.compatMode + '|' + table.attrs.tblPr + '|' + firstRows.rows + ',' + firstRows.joined + '|' + map.width + 'x' + map.height + '|' + cells.map((c) => `${c.row},${c.col},${c.rowspan},${c.colspan},${c.tcPr.map((x) => x[1]).join('')},${(c.vmTops || []).join('.')}`).join(';');
   let res = cache.get(key);
   if (!res) {
-    res = tableCellCss(session.styles, table.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode);
+    res = tableCellCss(session.styles, table.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode, firstRows);
     if (cache.size > 500) cache.clear();
     cache.set(key, res);
   }
