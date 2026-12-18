@@ -768,8 +768,199 @@ const LOOK_BITS = { firstRow: 0x20, lastRow: 0x40, firstColumn: 0x80, lastColumn
  */
 export const DEFAULT_TBLPR = '<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders><w:tblLook w:val="04A0"/></w:tblPr>';
 
-export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, theme, compatMode = 15, { rows: firstRows, joined } = { rows: 1, joined: 1 }) {
+/**
+ * The cell spacing (w:tblCellSpacing, twips: half the gap Word leaves) a w:tblPr, w:tblPrEx or w:trPr sets: null where it
+ * sets none, 0 for nil.
+ */
+export function cellSpacingTw(xml) {
+  const m = /<w:tblCellSpacing\b([^>]*)>/.exec(xml || '');
+  if (!m) return null;
+  if (/\bw:type="nil"/.test(m[1])) return 0;
+  const w = Number(/\bw:w="(\d{1,5})"/.exec(m[1])?.[1] || 0);
+  return Math.min(1584, w); // (Word's most, 1.1in)
+}
+
+/**
+ * A table node's cell spacing, row by row (twips; a row's own w:trPr over its w:tblPrEx over the table's), or null for a
+ * table with none anywhere.
+ */
+export function tableSpacing(table) {
+  const own = cellSpacingTw(table?.attrs?.tblPr);
+  const rows = [];
+  table?.forEach?.((row) => rows.push(cellSpacingTw(row.attrs?.trPr) ?? cellSpacingTw(row.attrs?.tblPrEx) ?? own ?? 0));
+  return rows.some((w) => w > 0) ? rows : null;
+}
+
+/** A colour six hex digits long, or black for auto; `dark` halves it, the shaded side of a 3-D line. */
+const inkOf = (b, dark) => {
+  const hex = /^[0-9A-Fa-f]{6}$/.test(b?.color || '') ? b.color : '000000';
+  return '#' + (dark ? hex.match(/../g).map((h) => (parseInt(h, 16) >> 1).toString(16).padStart(2, '0')).join('') : hex);
+};
+
+/**
+ * Where the cells of a table set apart (w:tblCellSpacing, `spacing` twips row by row) have their boxes across, from the
+ * cells (row, col, rowspan, colspan, tcPr, node: its colwidth) of `nCols` grid columns: { bounds (px: the edges the
+ * columns are drawn between, the middles of the gaps), box(cell) -> { start, end, fit } (px from the table's left: the
+ * outer edges of its own lines, before the table's outer line counts; fit: laid out by its tcW) }, or null without the
+ * columns' widths. See spacedLayout.
+ * - A row whose cells all have widths of their own (tcW, dxa) that fit in the grid with the gaps: its cells one after
+ *   another at those widths, a gap apart and a gap in from the table's edge. (Word writes them so: each cell the gaps'
+ *   even share narrower than its columns. Word's print of a sample: the second cells' text 2 and 3px left of where the
+ *   grid's columns put them.)
+ * - Otherwise from the grid: the gaps (one more than the columns) come out of the columns in proportion to their widths,
+ *   a little more than that from the wide ones (0.15 of the gap less from each column: Word's prints of 75/300/75pt and
+ *   75/30/80/265pt columns at 2pt and 5pt, the cells' tcW the columns' own, within a quarter point); a cell spanning
+ *   columns spans their gaps too, and a narrow column's box runs past its grid line next to a wide one.
+ */
+export function spacedBoxes(cells, nCols, spacing) {
+  let cols = new Array(nCols).fill(0);
+  for (const c of cells) {
+    const cw = c.node?.attrs?.colwidth;
+    if (Array.isArray(cw) && cw.length === c.colspan) cw.forEach((w, i) => { if (w > 0 && !cols[c.col + i]) cols[c.col + i] = w; });
+  }
+  if (!nCols || cols.some((w) => !(w > 0))) return null;
+  const X = [0];
+  cols.forEach((w, k) => X.push(X[k] + w));
+  const W = X[nCols];
+  const gap = spacing.map((w) => 2 * twipsToPx(w || 0));
+  const grid = new Map(); // gap -> each column's box by the grid
+  const byGrid = (s) => {
+    if (grid.has(s)) return grid.get(s);
+    const cut = 0.15 * s, per = ((nCols + 1) * s + nCols * cut) / W;
+    const g = { start: [], end: [] };
+    let at = s;
+    for (let k = 0; k < nCols; k++) { const w = cols[k] - (cols[k] * per - cut); g.start.push(at); g.end.push(at + w); at += w + s; }
+    grid.set(s, g);
+    return g;
+  };
+  const tcw = (c) => {
+    const x = (c.tcPr || c.node?.attrs?.tcPr || []).find((e) => e[0] === 'tcW')?.[1] || '';
+    const type = /\bw:type="([a-z]*)"/.exec(x)?.[1] ?? 'dxa'; // (twips unless it says otherwise)
+    return type === 'dxa' ? twipsToPx(Number(/\bw:w="(\d{1,6})"/.exec(x)?.[1] || 0)) : 0;
+  };
+  // Each row's cells, those from merged cells above it too, by column.
+  const rows = Array.from({ length: spacing.length }, () => []);
+  for (const c of cells) for (let r = c.row; r < Math.min(rows.length, c.row + c.rowspan); r++) rows[r].push(c);
+  const boxes = new Map();
+  const mids = Array.from({ length: nCols + 1 }, () => []);
+  rows.forEach((row, r) => {
+    row.sort((a, b) => a.col - b.col);
+    const s = gap[r] || 0;
+    const phantom = (c) => !!c.node?.attrs?.phantom;
+    const ws = row.map((c) => (phantom(c) ? X[c.col + c.colspan] - X[c.col] - ((row.length + 1) * s) / row.length : tcw(c)));
+    const fit = row.length && row[0].col === 0 && !phantom(row[0]) && ws.every((w) => w > 0) && ws.reduce((a, b) => a + b, 0) + (row.length + 1) * s <= W + 1;
+    let at = s;
+    row.forEach((c, i) => {
+      let b;
+      if (fit) { b = { start: at, end: at + ws[i], fit: true }; at += ws[i] + s; }
+      else { const g = byGrid(s); b = { start: g.start[c.col], end: g.end[c.col + c.colspan - 1], fit: false }; }
+      if (c.row === r) boxes.set(c, b);
+      const prev = i ? row[i - 1] : null;
+      if (prev && prev.col + prev.colspan === c.col) mids[c.col].push(((boxes.get(prev)?.end ?? b.start) + b.start) / 2);
+    });
+  });
+  // The columns' edges: the middles of the gaps there (the rows' mean), else by the grid at the table's spacing.
+  const s0 = gap.find((g) => g > 0) || 0;
+  const bounds = [0];
+  for (let k = 1; k < nCols; k++) bounds.push(mids[k].length ? mids[k].reduce((a, b) => a + b, 0) / mids[k].length : byGrid(s0).end[k - 1] + s0 / 2);
+  bounds.push(W);
+  // (Out of order, a row's boxes far from the others': the grid's edges.)
+  const ok = bounds.every((b, k) => !k || b > bounds[k - 1] + 2);
+  return { bounds: ok ? bounds : X, box: (c) => boxes.get(c) || { start: X[c.col], end: X[c.col + c.colspan], fit: false }, W };
+}
+
+/** Sets a spaced table's drawn columns (their <col>s) where spacedBoxes puts their edges; `cells` as for it. */
+export function spaceColumns(colEls, cells, spacing) {
+  const b = spacedBoxes(cells, colEls.length, spacing);
+  if (!b || colEls.length < 2) return;
+  colEls.forEach((c, k) => { c.style.width = `${Math.round((b.bounds[k + 1] - b.bounds[k]) * 1000) / 1000}px`; });
+}
+
+/**
+ * A table whose cells are set apart (w:tblCellSpacing), as Word lays it out and draws it. From Word's prints of tables of
+ * three and four columns, equal and not, spacing of 10, 20, 40 and 100tw, single, outset and inset lines of 0.5 to 3pt,
+ * outer lines unlike the inside ones, the spacing set on the table, on its rows or both (..\cellspacing-word):
+ * - The gap is twice the spacing (`s` below), between the cells, between the rows and between the cells and the table's
+ *   outer lines, which stay where they are: the table is no wider or further in for it.
+ * - Each cell draws a box of its own (its inside lines, or its own tcBorders) round its text, inside the gap; the first
+ *   cell's text starts its outer line's width and the gap in from the table's edge, the last's ends so far in from it,
+ *   whatever the cell's own lines. Down the table the same, the outer line counted twice where the cell's own top line
+ *   is thinner (its line takes no more room than the outer one).
+ * - Across, the cells' boxes as spacedBoxes has them.
+ * - Between two rows the gap is the two rows' half gaps; at a page break each side keeps its half gap and the outer line.
+ * - Outset lines are drawn light at the table's top and left and dark at its bottom and right, and the other way round
+ *   on the cells' own boxes; inset the other way.
+ * Returns { cell(c, lastRow, edge, shading, cellPad, slot) -> { css: [], top, own, bottom } } (px; `top` the room over
+ * the cell's text, `own` that at a page's top, `bottom` under it).
+ */
+function spacedLayout(tb, cells, nCols, spacing, linePx) {
+  const O = { top: linePx(tb.top), bottom: linePx(tb.bottom), left: linePx(tb.left), right: linePx(tb.right) };
+  const gap = spacing.map((w) => (2 * twipsToPx(w || 0)));
+  const geo = spacedBoxes(cells, nCols, spacing);
+  const r3 = (v) => +v.toFixed(3);
+  const lineSide = (b) => (b && b.val && !['nil', 'none'].includes(b.val) ? b : null);
+  const ink = (b, side, own) => {
+    const shade = (b.val === 'outset' || b.val === 'inset') && ((side === 'bottom' || side === 'right') !== own) !== (b.val === 'inset');
+    return inkOf(b, shade);
+  };
+  const thin = (w) => (w < 1 ? `max(${r3(w)}px, var(--odx-hair, 1px))` : `${r3(w)}px`);
+  return {
+    cell(c, lastRow, edge, shading, cellPad, slot) {
+      const s = gap[c.row] || 0;
+      const sAbove = c.row ? ((gap[c.row - 1] || 0) + s) / 2 : s;
+      const sBelow = gap[c.row + c.rowspan - 1] || 0;
+      const k = c.col, m = c.col + c.colspan - 1, first = k === 0, last = m === nCols - 1;
+      const C = Object.fromEntries(['top', 'bottom', 'left', 'right'].map((side) => [side, lineSide(edge[side]) ? linePx(edge[side]) : 0]));
+      const wide = Math.max(C.top, C.bottom, C.left, C.right);
+      const mar = { top: cellPad.top ?? 0, bottom: cellPad.bottom ?? 0, left: cellPad.left ?? 7, right: cellPad.right ?? 7 };
+      if (slot) return { css: ['border:none', 'padding-left:0', 'padding-right:0'], top: 0, own: 0, bottom: 0 };
+      // Across: where the cell's text starts and ends, from its slot's edges (the columns it spans).
+      let inL, inR; // from the slot's left and right edges to the text's (before the cell's margins)
+      if (geo) {
+        const X = geo.bounds, b = geo.box(c);
+        // (Inside its box its text keeps the room of the cell's widest line: Word's print of cells of 0.5pt side lines
+        // and 1.5pt top and bottom ones, the text 1pt further in than with 0.5pt all round, as with 1.5pt.)
+        inL = first ? O.left + s : b.start - X[k] + wide;
+        inR = last ? O.right + s : X[m + 1] - b.end + wide; // (the last cell's box reaches the table's edge: Word's print of a row of narrower w:tcW)
+        inL = Math.max(inL, C.left);
+        inR = Math.max(inR, C.right);
+      } else {
+        inL = (first ? O.left + s : s / 2) + C.left * !first;
+        inR = (last ? O.right + s : s / 2) + C.right * !last;
+      }
+      // Down: the room over the cell's box and under it.
+      const over = c.row ? sAbove : O.top + s + Math.max(O.top, C.top) - C.top;
+      const under = lastRow ? sBelow + O.bottom + Math.max(O.bottom, C.bottom) - C.bottom : 0;
+      const layers = [];
+      const add = (color, x, y, w, h) => layers.push({ image: `linear-gradient(${color},${color})`, pos: `${x} ${y}`, size: `${w} ${h}` });
+      // The table's outer lines, on the cells along its edges.
+      if (c.row === 0 && O.top) add(ink(tb.top, 'top', false), '0', '0', '100%', thin(O.top));
+      if (lastRow && O.bottom) add(ink(tb.bottom, 'bottom', false), '0', '100%', '100%', thin(O.bottom));
+      if (first && O.left) add(ink(tb.left, 'left', false), '0', '0', thin(O.left), '100%');
+      if (last && O.right) add(ink(tb.right, 'right', false), '100%', '0', thin(O.right), '100%');
+      // The cell's own box.
+      const bx0 = inL - C.left, bx1 = inR - C.right; // its outer edges from the slot's sides
+      const wBox = `calc(100% - ${r3(bx0 + bx1)}px)`, hBox = `calc(100% - ${r3(over + under)}px)`;
+      if (C.top) add(ink(edge.top, 'top', true), `${r3(bx0)}px`, `${r3(over)}px`, wBox, thin(C.top));
+      if (C.bottom) add(ink(edge.bottom, 'bottom', true), `${r3(bx0)}px`, `calc(100% - ${r3(under)}px)`, wBox, thin(C.bottom));
+      if (C.left) add(ink(edge.left, 'left', true), `${r3(bx0)}px`, `${r3(over)}px`, thin(C.left), hBox);
+      if (C.right) add(ink(edge.right, 'right', true), `calc(100% - ${r3(bx1)}px)`, `${r3(over)}px`, thin(C.right), hBox);
+      if (shading) add(shading, `${r3(inL)}px`, `${r3(over + C.top)}px`, `calc(100% - ${r3(inL + inR)}px)`, `calc(100% - ${r3(over + under + C.top + C.bottom)}px)`);
+      const css = ['border:none', `--odx-gap:${r3(s)}px`];
+      if (layers.length) css.push(`background-image:${layers.map((l) => l.image).join(',')}`, `background-position:${layers.map((l) => l.pos).join(',')}`, `background-size:${layers.map((l) => l.size).join(',')}`, 'background-repeat:no-repeat');
+      css.push(`padding-left:${r3(inL + mar.left)}px`, `padding-right:${r3(inR + mar.right)}px`);
+      // A row ending a page needs room under it for its half gap and the table's outer line (pages.js, --odx-bdb).
+      if (!lastRow) css.push(`--odx-bdb:${r3(sBelow / 2 + O.bottom)}px`);
+      return { css, top: over + C.top + mar.top, own: c.row ? O.top + s / 2 + C.top + mar.top : over + C.top + mar.top, bottom: C.bottom + under + mar.bottom };
+    },
+  };
+}
+
+export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, theme, compatMode = 15, { rows: firstRows, joined } = { rows: 1, joined: 1 }, spacing = null) {
   tblPrXml ||= DEFAULT_TBLPR; // (as it is saved)
+  // Cells set apart (w:tblCellSpacing, `spacing` its twips row by row): each cell draws a box of its own inside the table's
+  // outer lines (spacedCss below).
+  const spaced = Array.isArray(spacing) && spacing.length === nRows && spacing.some((w) => w > 0);
   let styleId = null;
   let direct = {};
   let look = { firstRow: true, firstColumn: true, noVBand: true };
@@ -797,7 +988,10 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
   const resolved = cells.map((c) => {
     const lastRow = c.row + c.rowspan === nRows;
     const lastCol = c.col + c.colspan === nCols;
-    const edge = {
+    // (Set apart, every cell's own box takes the table's inside lines on all four sides, the first and last rows' and
+    // columns' too: the outer lines are the table's, round them all. Word's prints of tables with outer lines of 3pt and
+    // inside lines of 1.5pt and 0.5pt, spacing 10 to 100tw.)
+    const edge = spaced ? { top: tb.insideH, bottom: tb.insideH, left: tb.insideV, right: tb.insideV } : {
       top: c.row === 0 ? tb.top : tb.insideH,
       bottom: lastRow ? tb.bottom : tb.insideH,
       left: c.col === 0 ? tb.left : tb.insideV,
@@ -829,7 +1023,9 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
       const cond = ts.cond[name];
       if (!cond) continue;
       const b = { ...cond.borders, ...cond.cellBorders };
-      if (kind === 'cell') {
+      if (spaced) {
+        for (const side of ['top', 'bottom', 'left', 'right']) { const v = (side === 'top' || side === 'bottom' ? b.insideH : b.insideV) || b[side]; if (v) edge[side] = v; }
+      } else if (kind === 'cell') {
         for (const side of ['top', 'bottom', 'left', 'right']) if (b[side]) edge[side] = b[side];
       } else if (kind === 'row') {
         // (Header rows formatted as one (firstRowSpan): its top line over the first, its bottom line under the last,
@@ -874,7 +1070,8 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
   // A cell's own bottom line (its tcBorders', or its region's in the table style) against the top line of the cell under
   // it: the wider is the line between them, and the lower row is that much taller (Word's prints: a 2.25pt bottom over a
   // 0.5pt inside line or a 0.75pt top, the rows 22px apart for 19; one cell's is enough for its whole row).
-  {
+  // (Not between cells set apart: each draws its own.)
+  if (!spaced) {
     const wide = (b) => (b && b.val && !['nil', 'none'].includes(b.val) ? b.sz || 0 : 0);
     const startingAt = new Map(); // row -> the cells that start in it (a large table isn't searched whole for each cell)
     for (const r of resolved) { if (!startingAt.has(r.c.row)) startingAt.set(r.c.row, []); startingAt.get(r.c.row).push(r); }
@@ -895,6 +1092,7 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
   const add = (k, r) => { if (!byRow.has(k)) byRow.set(k, []); byRow.get(k).push(r); };
   for (const r of resolved) for (let k = r.c.row - 1; k <= r.c.row + r.c.rowspan; k++) add(k, r);
   for (const r of resolved) {
+    if (spaced) break;
     const { c } = r;
     const near = new Set();
     for (let k = c.row; k <= c.row + c.rowspan; k++) for (const n of byRow.get(k) || []) near.add(n);
@@ -955,7 +1153,24 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
   const step = (v) => +(Math.round(v * 64) / 64).toFixed(6);
   const TOP = '--odx-pt:@';
   const tops = []; // [{ first (its row), slot, top (px, with css: a top line drawn as a CSS border), own (px: at a page's top, without a wider line from the row above), bob (px: its own bottom line), at (index in out) }]
+  const apart = spaced ? spacedLayout(tb, cells, nCols, spacing, linePx) : null;
+  const BOT = '--odx-pb:@';
+  const bots = []; // [{ at, row (its last), px }]: the bottoms of cells set apart
   for (const { c, lastRow, lastCol, edge, shading, rPr, cellPad, vAlign, dir, ...more } of resolved) {
+    if (apart) {
+      const s = apart.cell(c, lastRow, edge, shading, cellPad, slot(c));
+      tops.push({ slot: slot(c), top: s.top, css: 0, own: s.own, bob: 0, at: out.length, first: c.row });
+      // (Its bottom: the most any cell ending in its row takes, as the top, below: Word's print of a row of 0.5pt boxes
+      // and one of 3pt, the next row 2.5pt lower for the 3pt cell's bottom line under a two-line cell beside it.)
+      bots.push({ at: out.length, row: c.row + c.rowspan - 1, px: slot(c) ? 0 : s.bottom });
+      const css = [...s.css, TOP, BOT];
+      if (vAlign) css.push(`vertical-align:${vAlign}`);
+      if (dir) css.push(`writing-mode:${dir}`);
+      const r = rPrToCss(rPr, theme);
+      if (r) css.push(r);
+      out.push(css.join(';'));
+      continue;
+    }
     // Plain lines are drawn as inset shadows rather than CSS borders: browsers
     // round border widths up to a whole pixel, which made every row of a
     // hairline table taller than in Word. Shared edges are drawn half by each
@@ -1102,6 +1317,11 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
     // chemical tables, rows of 150tw under dotted lines: 10px where Word's are 11px, its last pages two pages late.)
     // (--odx-tbb: the table's bottom line, which Word draws under a row's part left at a page's foot: pages.js.)
     out[t.at] = out[t.at].replace(TOP, `--odx-pt:${top}px;padding-top:${top}px${own < top - 0.01 ? `;--odx-ptc:${own}px` : ''}${tl > 0.01 ? `;--odx-tl:${step(tl)}px` : ''}${t.bob > 0.01 ? `;--odx-bob:${step(t.bob)}px` : ''}${t.css > 0.01 ? `;--odx-bt:${step(t.css)}px` : ''}${tbb > 0.01 ? `;--odx-tbb:${step(tbb)}px` : ''}`);
+  }
+  if (bots.length) {
+    const most = new Map();
+    for (const b of bots) most.set(b.row, Math.max(most.get(b.row) ?? 0, b.px));
+    for (const b of bots) { const px = step(b.px ? most.get(b.row) : 0); out[b.at] = out[b.at].replace(BOT, `--odx-pb:${px}px;padding-bottom:${px}px`); }
   }
   return { styleId, css: out };
 }

@@ -3,7 +3,7 @@
 import { DOMSerializer } from 'prosemirror-model';
 import { TableMap } from 'prosemirror-tables';
 import { schema } from './schema.js';
-import { tableCellCss, firstRowSpan, tablePlacementCss, firstCellBorders } from '../ooxml/styles.js';
+import { tableCellCss, firstRowSpan, tablePlacementCss, firstCellBorders, tableSpacing, spaceColumns } from '../ooxml/styles.js';
 import { parseXml } from '../ooxml/xml.js';
 import { twipsToPx } from '../ooxml/units.js';
 import { fontStack, lineFactor, borderCss, themeFace } from '../ooxml/props.js';
@@ -26,7 +26,7 @@ export function styleStoryTables(session, doc, el, { note = false } = {}) {
   tables.forEach((t, k) => {
     const dom = doms[k];
     if (!dom) return;
-    const place = tablePlacementCss(session.styles, t.attrs.tblPr, session.compatMode, parseXml, t.attrs.tblGrid, 0, firstCellBorders(t));
+    const place = tablePlacementCss(session.styles, t.attrs.tblPr, session.compatMode, parseXml, t.attrs.tblGrid, 0, tableSpacing(t) ? '' : firstCellBorders(t));
     // (A note's tables don't float: Word has no text wrapping in notes, and puts one that says so in the note's flow.)
     if (place && !(note && /(?:^|;)float:/.test(place))) dom.style.cssText += ';' + place;
     // (Floating, placed from the text above its own place: up too, as Word draws it in a header (its PDF: a table at
@@ -50,12 +50,13 @@ export function styleStoryTables(session, doc, el, { note = false } = {}) {
     }
     const trPrs = [];
     t.forEach((row) => trPrs.push(row.attrs.trPr));
-    const res = tableCellCss(session.styles, t.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode, firstRowSpan(session.styles, t.attrs.tblPr, trPrs));
+    const res = tableCellCss(session.styles, t.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode, firstRowSpan(session.styles, t.attrs.tblPr, trPrs), tableSpacing(t));
     const firstRow = dom.rows[0];
     const ws = firstRow ? [...firstRow.cells].map((td) => (td.getAttribute('data-colwidth') || '').split(',').map(Number)).flat() : [];
     if (ws.length && ws.every((w) => w > 0)) {
       const cg = document.createElement('colgroup');
       for (const w of ws) cg.appendChild(document.createElement('col')).style.width = w + 'px';
+      if (tableSpacing(t)) spaceColumns([...cg.children], cells, tableSpacing(t)); // (where Word's cell boxes are, styles.js)
       dom.prepend(cg);
       dom.style.width = ws.reduce((a, b) => a + b, 0) + 'px';
       dom.style.tableLayout = 'fixed';
