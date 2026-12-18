@@ -327,7 +327,7 @@ function paragraphPlugin(session) {
           if (node.type === schema.nodes.table) {
             // (Its column: its own section's, which may be narrower than the last's, a portrait page before landscape ones.)
             const own = parent === doc ? sides.get(index) || [0, 0] : null;
-            const place = tablePlacementCss(session.styles, node.attrs.tblPr, session.compatMode, parseXml, node.attrs.tblGrid, own ? page.width - page.left - page.right - own[0] - own[1] : 0, firstCellBorders(node));
+            const place = tablePlacementCss(session.styles, node.attrs.tblPr, session.compatMode, parseXml, node.attrs.tblGrid, own ? page.width - page.left - page.right - own[0] - own[1] : 0, firstCellBorders(node), own ? page.left + own[0] : null);
             if (!/(?:^|;)float:/.test(place || '')) { tableEdges(node, before); edgePrev = mark; }
             noRoom = /--odx-fnoroom/.test(place || '') ? 40 : 0;
             fUnder = noRoom ? Number(/(?:^|;)margin-top:([\d.]+)px/.exec(place)?.[1] || 0) : null;

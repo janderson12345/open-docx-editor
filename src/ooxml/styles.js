@@ -545,7 +545,9 @@ const placements = new WeakMap(); // info -> Map(key -> css)
 // (gridXml: the table's w:tblGrid, whose columns give a floating table of no set width its width; colW: the column's
 // width in px, when known.)
 // (firstBorders: the w:tcBorders XML of the first row's first cell, or none: its own left line sets the table in.)
-export function tablePlacementCss(info, tblPrXml, compatMode, parseXml, gridXml = null, colW = 0, firstBorders = '') {
+// (pageLeft: the column's left edge from the page's, px, when known: where a table placed from the page sits in its
+// column.)
+export function tablePlacementCss(info, tblPrXml, compatMode, parseXml, gridXml = null, colW = 0, firstBorders = '', pageLeft = null) {
   if (!tblPrXml) return compatMode < 15 ? 'margin-left:-7.2px' : '';
   if (!placements.has(info)) placements.set(info, new Map());
   const memo = placements.get(info);
@@ -553,8 +555,9 @@ export function tablePlacementCss(info, tblPrXml, compatMode, parseXml, gridXml 
   const gridTw = floats && gridXml ? gridWidthTw(gridXml) : 0;
   const cw = floats && Number.isFinite(colW) ? Math.min(2112, Math.max(0, Math.round(colW * 100) / 100)) : 0;
   const first = ownLeftLine(firstBorders);
-  const key = `${compatMode}|${gridTw}|${cw}|${first ? `${first.val}:${first.sz}` : ''}|${tblPrXml}`;
-  if (!memo.has(key)) memo.set(key, placementCss(info, tblPrXml, compatMode, parseXml, gridTw, cw, first));
+  const pl = floats && Number.isFinite(pageLeft) ? Math.round(Math.min(2112, Math.max(0, pageLeft)) * 100) / 100 : null;
+  const key = `${compatMode}|${gridTw}|${cw}|${pl}|${first ? `${first.val}:${first.sz}` : ''}|${tblPrXml}`;
+  if (!memo.has(key)) memo.set(key, placementCss(info, tblPrXml, compatMode, parseXml, gridTw, cw, first, pl));
   return memo.get(key);
 }
 /** The sum of a w:tblGrid's columns in twips (each bounded: 0 to 31680, 22in). */
@@ -585,7 +588,7 @@ function ownLeftLine(tcBordersXml) {
   const sz = /w:sz="(\d{1,3})"/.exec(tag[0]);
   return val ? { val: val[1], sz: Math.min(96, Number(sz ? sz[1] : 0)) } : null;
 }
-function placementCss(info, tblPrXml, compatMode, parseXml, gridTw = 0, colW = 0, first = null) {
+function placementCss(info, tblPrXml, compatMode, parseXml, gridTw = 0, colW = 0, first = null, pageLeft = null) {
   const el = parseXml(tblPrXml.replace(/^<w:tblPr/, () => `<w:tblPr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"${missingDecls(tblPrXml, ['w'])}`)).documentElement;
   const styleId = attr(kid(el, 'tblStyle'), 'val') || info.defaultTable;
   const ts = (styleId && resolveTableStyle(info.styles, styleId)) || { cellMar: {} };
@@ -633,8 +636,22 @@ function placementCss(info, tblPrXml, compatMode, parseXml, gridTw = 0, colW = 0
       const x = atRight && wSet ? (onPage ? `calc(100% + ${PR} - ${wSet}px - ${+halfLine.toFixed(2)}px)` : `calc(100% - ${wSet}px - ${+halfLine.toFixed(2)}px)`) : leftCss;
       return [`margin-left:${x}`, `--odx-fy:${tw('tblpY')}px`, `--odx-fyrel:${v}`, `--odx-fyb:${tw('bottomFromText')}px`, `--odx-fyt:${tw('topFromText')}px`].join(';');
     }
+    // Text on both sides: Word fills each line beside a floating table from the margin to its left side (less
+    // leftFromText), then on from its right side (plus rightFromText) to the margin (floatwrap-word fw-probe: a table at
+    // tblpX 5371 from the page, 237px wide, words to 12px left of it and from 12px right of it on each line; 0 and 48px
+    // as set). A float keeps the text off one side only: with more room on its left than on its right, it floats right,
+    // its text on its left, so a short line beside it stays one line as in Word (the "Pre-Priced" form's "4. Customer
+    // (Choose from Drop Down):" wrapped in the 142px on its right, 15 samples a line down from there). (Its own place
+    // across the column: from the page less the page's left margin, when it's known.)
+    const colX = onPage ? (pageLeft == null ? null : fromX - pageLeft) : fromX;
+    const leftWide = !atRight && !centred && !xSpec && jc !== 'right' && wSet > 0 && colW > 0 && colX != null
+      && colX - tw('leftFromText') >= 24 && colX - tw('leftFromText') > colW - colX - wSet - tw('rightFromText');
+    if (leftWide) {
+      css.push('width:fit-content', 'float:right', 'position:relative;z-index:1');
+      css.push(`margin-left:${+tw('leftFromText').toFixed(2)}px`, `margin-right:calc(100% - ${+(colX + wSet).toFixed(2)}px)`, `margin-bottom:${tw('bottomFromText')}px`);
+    }
     const right = atRight || (!xSpec && jc === 'right');
-    css.push('width:fit-content', `float:${right ? 'right' : 'left'}`, `position:relative;z-index:1`);
+    if (!leftWide) css.push('width:fit-content', `float:${right ? 'right' : 'left'}`, `position:relative;z-index:1`);
     // At the right, its edge is on the margin and its distance from the text is on its left (rightFromText is the
     // gap a table at the left keeps from the text after it), as in Word.
     // Less than a quarter inch left beside a table of a set width (or of no set width, its grid's) takes no text in Word
@@ -650,7 +667,7 @@ function placementCss(info, tblPrXml, compatMode, parseXml, gridTw = 0, colW = 0
     // Placed down from the paragraph it's anchored to with no room beside it: the empty paragraphs after it are marked
     // (editor.js, --odx-fnoroom) to go under it, as in Word (a line with nothing on it fits beside a float in no room).
     if (down && wSet && colW && (right ? colW - wSet - lft : colW - x - wSet - rft) < 24) css.push('--odx-fnoroom:1');
-    css.push(`margin-left:${right ? side(lft, `calc(100% - ${wSet}px)`) : leftCss}`, `margin-right:${right ? rightEdge : side(rft, centred ? `calc((100% - ${wSet}px) / 2)` : `calc(100% - ${x}px - ${wSet}px)`)}`, `margin-bottom:${tw('bottomFromText')}px`);
+    if (!leftWide) css.push(`margin-left:${right ? side(lft, `calc(100% - ${wSet}px)`) : leftCss}`, `margin-right:${right ? rightEdge : side(rft, centred ? `calc((100% - ${wSet}px) / 2)` : `calc(100% - ${x}px - ${wSet}px)`)}`, `margin-bottom:${tw('bottomFromText')}px`);
     // Placed down from the paragraph it's anchored to: there, with the text after it filling the room above it (its
     // margin, which no line wraps around) and wrapping beside it below, as in Word (a table 1in down from the text had
     // been drawn there over the text, which went on under it from where it starts).

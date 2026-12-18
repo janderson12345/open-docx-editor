@@ -1599,6 +1599,27 @@ check(hy.onA && !hy.onB && hy.linesA > 1 && hy.linesA <= hy.linesB && !hySaved.i
   check(r.under >= -0.5 && r.under < 2 && r.besideTop < -40 && r.besideLeft >= 11 && r.besideLeft < 13.5,
     `a table that doesn't fit beside a float starts under it; one that fits stays beside it, at its wrap distance (${JSON.stringify(r)})`);
 }
+// Text beside a floating table placed from the page with more room on its left than on its right (mkfloatwrap.mjs): Word
+// sets it on the table's left, up to the table's left side less leftFromText, the spaces after the last word hanging
+// past that ("mmmii  " one line, ending 0.5px inside; "mmmiii" past it; leftFromText 720, "mmiii" inside). The text had
+// gone on the table's right, in the 142px there, a word a line.
+{
+  await open('float-wrap-left.docx');
+  const r = await page.evaluate(() => {
+    const t = [...document.querySelectorAll('.odx-content table')].map((x) => x.getBoundingClientRect());
+    const ps = [...document.querySelectorAll('.odx-content > p')].filter((p) => p.textContent.startsWith('w01'));
+    return ps.map((p, i) => {
+      const rg = document.createRange();
+      rg.selectNodeContents(p);
+      const rs = [...rg.getClientRects()].filter((q) => q.width > 0);
+      const top = Math.min(...rs.map((q) => q.top));
+      const first = rs.filter((q) => q.top < top + 4);
+      return { lines: new Set(rs.map((q) => Math.round(q.top))).size, beside: Math.abs(top - t[i].top) < 10, room: Math.round((t[i].left - Math.max(...first.map((q) => q.right))) * 10) / 10 };
+    });
+  });
+  check(r.length === 3 && r.every((x) => x.beside && x.room > 0) && r[0].lines === 1 && r[1].lines === 2 && r[2].lines === 1,
+    `text beside a floating table with more room on its left goes on its left, up to its wrap distance (${JSON.stringify(r)})`);
+}
 // A header holding a logo wrapped square beside its paragraph, reaching into the body's top margin, and a floating table
 // placed 10pt above the paragraph after it (mkfloatroom.mjs): Word starts the body at its top margin (its first line's
 // text 110px down in Word's PDF; it had been under the logo, 145px) and draws the table 13.3px above that paragraph.
