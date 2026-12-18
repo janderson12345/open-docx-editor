@@ -15,6 +15,18 @@ export function frameOf(node) {
 }
 
 /**
+ * A header's or footer's paragraph's frame, or null: one that says nothing of where it goes (no x, y, xAlign or width;
+ * set "inline" down, or not at all) is an ordinary line of its story in Word (hfframe-word f10: wrap auto, yAlign
+ * inline, hSpace 0, the number at the margin on a line of its own, the body above it).
+ */
+export function storyFrameOf(node) {
+  const f = frameOf(node);
+  if (!f) return null;
+  const ya = str(f, 'yAlign');
+  return /\sw:(?:x|y|xAlign|w)="/.test(f) || (ya && ya !== 'inline') ? f : null;
+}
+
+/**
  * CSS and attributes for a framed paragraph on `page` (px: width, left, right): { style: [...], attrs: {...} }.
  * `same`: the paragraph before it is in the same frame (it goes below that one).
  */
@@ -32,7 +44,12 @@ export function frameStyle(xml, same, page) {
   const [from, to] = hA === 'page' ? [-page.left, cw + page.right] : [0, cw];
   const xAlign = str(xml, 'xAlign');
   let side = 'left', left = 0, right = 0;
+  const style = [];
+  const attrs = {};
   if (xAlign === 'right' || xAlign === 'outside') { side = 'right'; right = cw - to; }
+  // (Centred with no width of its own: as wide as its text, which isn't known here; a header's or footer's is centred
+  // once drawn, hfstory.js settleStoryFrames.)
+  else if (xAlign === 'center' && w == null) { left = from; attrs['data-fxc'] = `${+from.toFixed(2)} ${+to.toFixed(2)}`; }
   else if (xAlign === 'center' && w != null) left = from + (to - from - w) / 2;
   else if (xAlign === 'left' || xAlign === 'inside' || xAlign === 'center') left = from;
   else {
@@ -40,8 +57,6 @@ export function frameStyle(xml, same, page) {
     // (The text goes on the side with more room: a frame right of the middle floats right.)
     if (w != null && left + w / 2 > cw / 2) { side = 'right'; right = cw - (left + w); }
   }
-  const style = [];
-  const attrs = {};
   if (w != null) style.push(`width:${w}px`, 'box-sizing:content-box');
   if (h != null && hRule === 'exact') style.push(`height:${h}px`, 'overflow:hidden');
   else if (h != null) style.push(`min-height:${h}px`);

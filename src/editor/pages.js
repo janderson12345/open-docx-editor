@@ -18,7 +18,7 @@ import { Decoration, DecorationSet } from 'prosemirror-view';
 import { schema } from './schema.js';
 import { layoutTabs, layoutTabsIn } from './tabs.js';
 import { fitRowspans, clipExactRows } from './rowfit.js';
-import { storyDrawer, hfNodes, settleStoryShapes, flowHeight, layoutPtabs } from './hfstory.js';
+import { storyDrawer, hfNodes, settleStoryShapes, settleStoryFrames, flowHeight, layoutPtabs } from './hfstory.js';
 import { printCopies } from './printcopies.js';
 import { sectionBreaks, columnsIn, sectionXmls } from './sections.js';
 import { drawLineNumbers } from './linenumbers.js';
@@ -2130,6 +2130,7 @@ export function createPages(view, session, { sheet, scope }) {
       fixStoryWidths(el);
       try { layoutTabsIn(el, session, (p) => { const n = hfNodes.get(p); if (!n) throw new Error('no node'); return n; }); } catch { /* measured as it is */ }
       layoutPtabs(el); // (positional tabs after the ordinary ones)
+      settleStoryFrames(el); // (its frames, as drawn: the text beside one centred on its own side)
       byDoc.set(key, flowHeight(el)); // (what floats in it doesn't count: hfstory.js flowHeight)
       el.remove();
     }
@@ -3946,6 +3947,7 @@ export function createPages(view, session, { sheet, scope }) {
     // which collapse to a space (sample S078's centred "Company Proprietary").
     // (Their text at Word's widths first, as the body's: widths.js fixStoryWidths.)
     for (const hf of layer.querySelectorAll('.odx-hf')) { fixStoryWidths(hf); layoutTabsIn(hf, session, (p) => { const n = hfNodes.get(p); if (!n) throw new Error('no node'); return n; }); layoutPtabs(hf); }
+    for (const hf of layer.querySelectorAll('.odx-hf')) settleStoryFrames(hf); // (its frames, once its lines are laid out)
     hfShifts(layer, sheet); // the print-only baseline shifts of header and footer text, as the body's
     const gf = document.createDocumentFragment();
     if (gap) for (let p = 0; p + 1 < pages; p++) {

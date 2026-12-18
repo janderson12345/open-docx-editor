@@ -12,6 +12,7 @@ import { wrapText } from './textspans.js';
 import { uniformRun } from './runs.js';
 import { docProps, fillFields } from './pagefields.js';
 import { previewStory } from './mailmerge.js';
+import { storyFrameOf, frameStyle } from './frames.js';
 
 /** Header and footer paragraphs -> their nodes, for laying out their tabs once drawn. */
 export const hfNodes = new WeakMap();
@@ -386,6 +387,151 @@ function underTopAndBottom(el) {
 }
 
 /**
+ * A header's or footer's paragraphs in frames (w:framePr; frames.js), placed as Word places them: out of the story's flow,
+ * on the line of the paragraph after them (anchored to the text), at the margin's right or centre or where they say,
+ * that paragraph's text under them (wrap none) or beside them, and they add nothing to the story's height (hfframe-word
+ * f01-f23: the "Page Numbers (Bottom of Page)" frame, wrap none or around, right or centred, on the next line's
+ * baseline, the body's foot where it is with no frame; a 20pt number, or one of two lines, reaching below the footer's
+ * last line without moving it). They had been ordinary first lines at the left, the footer a line taller and the body's
+ * foot a line higher on every page. One set down from the page or the margins: settleStoryFrames, once drawn.
+ * `top`: the story's top-level nodes, `tps` their elements.
+ */
+function frameStory(session, top, tps) {
+  let page = null;
+  const frs = top.map((node, i) => (node.type === schema.nodes.paragraph && tps[i]?.tagName === 'P' ? storyFrameOf(node) : null));
+  const breaks = (node) => node.content.content.some((c) => c.type === schema.nodes.hard_break && (!c.attrs.type || c.attrs.type === 'textWrapping'));
+  top.forEach((node, i) => {
+    const p = tps[i];
+    const fr = frs[i];
+    if (fr) {
+      page ??= session.page();
+      const f = frameStyle(fr, frs[i - 1] === fr, page);
+      p.style.cssText += ';' + f.style.join(';');
+      for (const [k, v] of Object.entries(f.attrs)) p.setAttribute(k, v);
+      p.dataset.fwrap = /\sw:wrap="(\w+)"/.exec(fr)?.[1] || 'around';
+      // One of no width of its own holding more than one line of its own making (a line break, or a second paragraph)
+      // is as wide as the margins, its text from the left or as aligned, wherever the frame is aligned (f12: "Page 1", a
+      // break, "of many", set right: both lines at the left margin in Word; h-group-center-short: centred text, then the
+      // number in a second paragraph at the left margin under it).
+      if (!/\sw:w="[1-9]/.test(fr) && (frs[i - 1] === fr || frs[i + 1] === fr || breaks(node))) {
+        const hs = twipsToPx(Number(/\sw:hSpace="(\d+)"/.exec(fr)?.[1] || 0));
+        p.style.width = `calc(100% - ${+hs.toFixed(2)}px)`;
+        p.style.boxSizing = 'border-box';
+        p.removeAttribute('data-fxc');
+      }
+      // Its indents inside the frame's width, as in the body (editor.js).
+      const ind = (k) => Math.max(0, twipsToPx(node.attrs.view?.[k] ?? session.styleProp?.(node.attrs.styleId, k) ?? 0));
+      const il = ind('indLeft'), ir = ind('indRight');
+      const wd = f.style.find((x) => /^width:/.test(x));
+      if ((il || ir) && wd && f.style.some((x) => /^float:/.test(x))) {
+        p.style.width = `calc(${wd.slice(6)} - ${+(il + ir).toFixed(2)}px)`;
+        p.style.paddingLeft = `${+il.toFixed(2)}px`;
+        p.style.paddingRight = `${+ir.toFixed(2)}px`;
+      }
+    }
+  });
+}
+
+/** The room (px) an empty paragraph needs beside a frame: Word's g-9000-empty beside one 24px short of the margins,
+ *  g-9200-empty under one 10.7px short. */
+const FRAME_ROOM = 18;
+
+/** The width (px, at no zoom) of a paragraph's first word, or FRAME_ROOM for one with no text. */
+function firstWordWidth(p, scale) {
+  const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    const from = t.data.search(/[^\s\u200b]/);
+    if (from < 0) continue;
+    const to = t.data.slice(from).search(/\s/);
+    const r = document.createRange();
+    r.setStart(t, from);
+    r.setEnd(t, to < 0 ? t.data.length : from + to);
+    // (Its parts' widths added up: the browser may have broken it across lines beside the frame.)
+    return [...r.getClientRects()].reduce((a, q) => a + q.width, 0) / scale;
+  }
+  return FRAME_ROOM;
+}
+
+/**
+ * A drawn header's or footer's frames (frameStory) settled once its lines and tabs are laid out: one centred with no
+ * width of its own centred on its text's width (hfframe-word f03, f04: the number's middle at the margins' middle); the
+ * footer as tall as its flow, so a frame reaching below its last line doesn't lift it (f11, f12: Word's footer and body
+ * where they are without the frame); and one set down from the page or the margins (vAnchor page or margin) set there,
+ * out of the flow (f07: y 1 from the margin, on the body's first line; f08: the page's top; f09: yAlign bottom, at the
+ * page's foot). The page's geometry from `el.dataset`, as placeStoryShapes. `el` must be in the document.
+ */
+export function settleStoryFrames(el) {
+  const frames = [...el.querySelectorAll(':scope > p[data-frame]')];
+  if (!frames.length) return;
+  // (Floated right, the text after it on its left, where Word sets it: f18, "Footer text" at the margin beside the
+  // centred number wrapped around. Floated left it had gone right of the number.)
+  const cw = el.clientWidth;
+  for (const p of frames) {
+    const c = p.dataset.fxc?.split(' ').map(Number);
+    if (!c || !c.every(Number.isFinite)) continue;
+    const w = p.offsetWidth;
+    const L = c[0] + (c[1] - c[0] - w) / 2;
+    Object.assign(p.style, { float: 'right', marginLeft: '0', marginRight: `${(cw - L - w).toFixed(2)}px` });
+  }
+  // The paragraph after one wrapped around goes beside it only where its first word fits in the room left, an empty one
+  // where there is more than FRAME_ROOM; else under it, the story taller by the frame (hfframe-word g-*: frames 0.5in
+  // short of the margins, "Footer" beside it, then "text" under; 0.25in short, "Footer text" under, an empty paragraph
+  // beside; 10.7px short, both under; a frame's text filling the line, under. The browser had broken the word letter by
+  // letter beside it, and set an empty paragraph beside a frame as wide as the margins.)
+  const scale = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1;
+  const er = el.getBoundingClientRect();
+  for (const p of frames) {
+    if (p.dataset.frame === 'cont' || p.dataset.fwrap === 'none' || p.dataset.fwrap === 'through') continue;
+    let next = p.nextElementSibling;
+    while (next?.dataset.frame === 'cont') next = next.nextElementSibling;
+    if (next?.tagName !== 'P' || next.dataset.frame) continue;
+    const cs = getComputedStyle(p);
+    const fr = p.getBoundingClientRect();
+    const room = (cs.float === 'right' ? fr.left - er.left - (parseFloat(cs.marginLeft) || 0) * scale : er.right - fr.right - (parseFloat(cs.marginRight) || 0) * scale) / scale;
+    if (firstWordWidth(next, scale) > room) next.style.clear = cs.float === 'right' ? 'right' : 'left';
+  }
+  // One alone in its frame that no line goes round, the text under it (wrap none) or not reaching it (beside it, within
+  // the next paragraph's indent): out of the flow where it floated (data-fabs; editor.css keeps its print shift). The
+  // browser's print had set a centred line beside the float 20.8px right of where its screen did and Word does
+  // (hfframe-word i-none-centred-two, i-around-centred-two: the line's indent clear of the number; a sample's footer).
+  for (const p of frames) {
+    if (p.dataset.frame !== 'text' || p.nextElementSibling?.dataset.frame === 'cont') continue;
+    const cs = getComputedStyle(p);
+    if (cs.float === 'none') continue;
+    const next = p.nextElementSibling;
+    if (next?.style.clear) continue;
+    if (next && p.dataset.fwrap !== 'none' && p.dataset.fwrap !== 'through') {
+      const nr = next.getBoundingClientRect(), ns = getComputedStyle(next), fr = p.getBoundingClientRect();
+      const l = nr.left + (parseFloat(ns.paddingLeft) || 0) * scale, r = nr.right - (parseFloat(ns.paddingRight) || 0) * scale;
+      if (fr.left < r && fr.right > l && fr.top < nr.bottom && fr.bottom > nr.top) continue;
+    }
+    Object.assign(p.style, { float: 'none', position: 'absolute', [cs.float]: '0px' });
+    p.dataset.fabs = '';
+  }
+  // (A footer drawn up from its distance: as tall as its flow, what floats in it hanging below.)
+  if (el.classList.contains('odx-footer') && el.style.bottom && !el.style.top) {
+    const cs = getComputedStyle(el);
+    const extra = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    // (flowHeight is at the page's zoom: from the width, as layoutPtabs, the height being whole pixels.)
+    const scale = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1;
+    el.style.height = `${Math.max(0, flowHeight(el) / scale - extra).toFixed(2)}px`;
+  }
+  const d = el.dataset;
+  const geo = d.odxPh != null ? { ph: Number(d.odxPh), mtop: Number(d.odxMtop), mbot: Number(d.odxMbot) } : null;
+  const placed = frames.filter((p) => p.dataset.frame === 'page' || p.dataset.frame === 'margin');
+  const lefts = placed.map((p) => p.offsetLeft);
+  placed.forEach((p, i) => {
+    Object.assign(p.style, { float: 'none', position: 'absolute', marginTop: '0', marginLeft: '0', marginRight: '0', left: `${lefts[i]}px` });
+    if (!geo || !Object.values(geo).every(Number.isFinite)) return;
+    const [from, span] = p.dataset.frame === 'margin' ? [geo.mtop, geo.ph - geo.mtop - geo.mbot] : [0, geo.ph];
+    const h = p.offsetHeight;
+    const al = p.dataset.fyalign;
+    const y = al === 'top' ? from : al === 'center' ? from + (span - h) / 2 : al === 'bottom' ? from + span - h : from + (Number(p.dataset.fy) || 0);
+    p.style.top = `${(y - el.offsetTop).toFixed(2)}px`;
+  });
+}
+
+/**
  * A function drawing one story of `session`: `(doc, cls, pageNo, pages)` -> its element, classed `odx-hf <cls>`, its
  * PAGE fields showing `pageNo` (a number, or { n, fmt }) and NUMPAGES `pages`.
  */
@@ -453,6 +599,7 @@ export function storyDrawer(session) {
       tps[i - 1].style.borderBottom = line ? borderCss(between) : 'none';
       tps[i - 1].style.paddingBottom = `${line ? between.space || 0 : 0}pt`;
     }
+    frameStory(session, top, tps);
     styleTables(doc, el);
     fillFields(el, { PAGE: pageNo?.n ?? pageNo, PAGEFMT: pageNo?.fmt, NUMPAGES: pages, SECTIONPAGES: pages, FILENAME: session.fileName || null, PROPS: props || (props = docProps(session.pkg)), RESOLVE: pageNo?.resolve });
     return el;

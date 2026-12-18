@@ -581,6 +581,25 @@ check(Math.abs(fr.a1.x - 432) <= 2 && fr.a1box.top === 192 && fr.a2.left === fr.
 check(fr.b.right === 720 && fr.body6 < fr.b.left && fr.c.left === 12 && fr.c.right <= 96,
   `a frame at the right of the text with the text beside it, and one in the margin (${JSON.stringify([fr.b, fr.body6, fr.c])})`);
 
+// Page numbers in frames in a header and a footer (mkhfframe.mjs) where Word's PDF of the file has them: each at the
+// right margin on the line of the paragraph after it, and neither adding to its story's height: 49 lines on page 1 (the
+// frames had been ordinary lines at the left, the footer a line taller: 48).
+await open('hf-page-frame.docx');
+const hff = await page.evaluate(() => {
+  const sh = [...document.querySelectorAll('.odx-sheets > .odx-sheet')].map((x) => x.getBoundingClientRect());
+  const ps = [...document.querySelectorAll('.odx-content > p')];
+  const onPage = (k) => { const r = ps[k].getBoundingClientRect(); return sh.findIndex((x) => r.top >= x.top - 1 && r.top < x.bottom) + 1; };
+  const story = (cls) => {
+    const s = document.querySelector(`.${cls}`);
+    const [f, n] = s.children;
+    const a = f.getBoundingClientRect(), b = n.getBoundingClientRect();
+    return { right: Math.round(a.right - sh[0].left), dy: +(a.top - b.top).toFixed(1), height: Math.round(s.getBoundingClientRect().height) };
+  };
+  return { p49: onPage(48), p50: onPage(49), header: story('odx-header'), footer: story('odx-footer') };
+});
+check(hff.p49 === 1 && hff.p50 === 2 && [hff.header, hff.footer].every((s) => s.right === 720 && Math.abs(s.dy) < 1),
+  `page numbers in frames: at the right margin on the next line, the footer no taller, 49 lines on page 1 (${JSON.stringify(hff)})`);
+
 // The Original view (mkoriginal.mjs): the document before its tracked changes, as Word's Review > Original shows it.
 await open('original.docx');
 const shown = () => page.evaluate(() => [...document.querySelectorAll('.odx-content > p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean));
