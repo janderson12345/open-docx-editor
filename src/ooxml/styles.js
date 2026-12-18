@@ -674,7 +674,10 @@ function placementCss(info, tblPrXml, compatMode, parseXml, gridTw = 0, colW = 0
     // (Under 100tw, room for no line above it: drawn that far down where it is, as before; the samples with such
     // offsets, most 36 to 71tw, lost lines laid out the other way, 121 documents.)
     if (down) css.push(`margin-top:${+y.toFixed(2)}px`, `shape-outside:inset(${+y.toFixed(2)}px 0 0 0)`);
-    else if (y > 0 && v !== 'page') css.push(`top:${y}px`);
+    // The text after it keeps off it down to its drawn bottom, that far down too, as in Word (floatwrap-word fw-bottom:
+    // the next line's top 18px down, beside a table at tblpY 36tw from a row of 232tw, at 90tw from one of 170tw, under
+    // one at 0 to 240tw; 11 two-page samples whose next paragraph starts that close beside one had it full width).
+    else if (y > 0 && v !== 'page') css.push(`top:${y}px`, `margin-bottom:${+(tw('bottomFromText') + y).toFixed(2)}px`);
     // Placed up from the paragraph it's anchored to: that far up, and the text after it with it, as in Word (why-tests
     // flt0898: tables 1, 59 and 400tw up, each that much above its paragraph's top, the text under it that much higher;
     // also at a page's top, into the margin). (A header's are drawn up by hfstory.js, the text staying.)

@@ -1620,6 +1620,24 @@ check(hy.onA && !hy.onB && hy.linesA > 1 && hy.linesA <= hy.linesB && !hySaved.i
   check(r.length === 3 && r.every((x) => x.beside && x.room > 0) && r[0].lines === 1 && r[1].lines === 2 && r[2].lines === 1,
     `text beside a floating table with more room on its left goes on its left, up to its wrap distance (${JSON.stringify(r)})`);
 }
+// The paragraph after the one a floating table is anchored to keeps off the table down to its drawn bottom, tblpY
+// included (mkfloatwrap.mjs float-wrap-below): in Word's prints its first line, 18px down, is beside rows of 232tw at
+// tblpY 36tw and of 170tw at 90tw, under ones of 200tw and 160tw.
+{
+  await open('float-wrap-below.docx');
+  const r = await page.evaluate(() => {
+    const t = [...document.querySelectorAll('.odx-content table')].map((x) => x.getBoundingClientRect());
+    const ps = [...document.querySelectorAll('.odx-content > p')].filter((p) => p.textContent.startsWith('w01'));
+    return ps.map((p, i) => {
+      const rg = document.createRange();
+      rg.selectNodeContents(p);
+      const rs = [...rg.getClientRects()].filter((q) => q.width > 0);
+      const top = Math.min(...rs.map((q) => q.top));
+      return Math.max(...rs.filter((q) => q.top < top + 4).map((q) => q.right)) < t[i].left;
+    });
+  });
+  check(JSON.stringify(r) === '[true,false,true,false]', `the line under a floating table set down by tblpY keeps off it to its drawn bottom (${JSON.stringify(r)})`);
+}
 // A header holding a logo wrapped square beside its paragraph, reaching into the body's top margin, and a floating table
 // placed 10pt above the paragraph after it (mkfloatroom.mjs): Word starts the body at its top margin (its first line's
 // text 110px down in Word's PDF; it had been under the logo, 145px) and draws the table 13.3px above that paragraph.
