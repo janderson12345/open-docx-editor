@@ -104,6 +104,31 @@ export function resolveStyle(styles, id, seen = new Set()) {
   return { rPr: { ...base.rPr, ...st.rPr }, pPr };
 }
 
+// Bold and italic are toggle properties. A run's own setting is what it says; with none, the table style (its whole
+// table's and its regions' as one), the paragraph style and the character style each give theirs (each the nearest in
+// its own chain of based-on styles: no toggling within one), and two that are on cancel: a bold first row in a bold
+// paragraph style is regular, with a bold character style too bold again; a bold character style in a bold paragraph
+// style is regular, outside a table too. A style set to off adds nothing (a character style with bold off on a table
+// style's bold first row: bold). Word's prints of toggle-b.docx and toggle-i.docx (18 run setups, outside a table, on
+// and under a table style's bold or italic first row, whole table, and first row over a base table style's).
+// In CSS, a cell whose table style turns it on gives --odx-tbn/--odx-tbw (bold: what a toggling style below it draws,
+// and the cell's own), a paragraph --odx-pbn (what a toggling character style draws); --odx-tin, --odx-tiw, --odx-pin
+// for italic.
+const TOGGLES = [['bold', 'b', 'font-weight', 'bold'], ['italic', 'i', 'font-style', 'italic']];
+const TOGGLE_P = TOGGLES.map(([, x, , on]) => `--odx-p${x}n:var(--odx-t${x}n, ${on})`).join(';');
+const TOGGLE_RESET = TOGGLES.map(([, x]) => `--odx-t${x}n:initial;--odx-t${x}w:initial`).join(';');
+function toggleCss(rPr, level) {
+  const css = [];
+  for (const [k, x, prop, on] of TOGGLES) {
+    const v = rPr[k];
+    if (v == null) continue;
+    if (level === 'table') css.push(v ? `${prop}:${on};--odx-t${x}n:normal;--odx-t${x}w:${on}` : `${prop}:normal;--odx-t${x}n:initial;--odx-t${x}w:initial`);
+    else if (level === 'paragraph') css.push(v ? `${prop}:var(--odx-t${x}n, ${on});--odx-p${x}n:var(--odx-t${x}w, normal)` : `${prop}:var(--odx-t${x}w, normal)`);
+    else if (v) css.push(`${prop}:var(--odx-p${x}n, ${on})`);
+  }
+  return css.join(';');
+}
+
 /** CSS for the page: document defaults plus one rule per paragraph/character style. */
 export function stylesToCss(scope, info, theme) {
   const { styles, defaults, defaultParagraph } = info;
@@ -122,19 +147,17 @@ export function stylesToCss(scope, info, theme) {
   // as wide as kerned Calibri, unkerned they took a word less on some lines and their notes broke differently).
   const dk = defaults.rPr.kern;
   if (dk != null) rules.push(`${scope} :is(.odx-content, .odx-notes, .odx-noteedit, .odx-hf td, .odx-repeat){font-kerning:${dk && (defaults.rPr.size == null || defaults.rPr.size >= dk) ? 'normal' : 'none'}}`);
-  rules.push(`${scope} p{margin:0;margin-inline-start:calc(0pt - var(--odx-bdl, 0pt));margin-inline-end:calc(0pt - var(--odx-bdr, 0pt));direction:ltr;${pPrToCss(defaults.pPr)}}`); // (left-to-right unless it says otherwise, also in a right-to-left table)
+  rules.push(`${scope} p{margin:0;margin-inline-start:calc(0pt - var(--odx-bdl, 0pt));margin-inline-end:calc(0pt - var(--odx-bdr, 0pt));direction:ltr;${TOGGLE_P};${pPrToCss(defaults.pPr)}}`); // (left-to-right unless it says otherwise, also in a right-to-left table)
+  // (A cell of no table style's bold or italic, a nested table's, toggles nothing of the table it sits in.)
+  rules.push(`${scope} td{${TOGGLE_RESET}}`);
   for (const st of styles.values()) {
     if (st.type !== 'paragraph' && st.type !== 'character') continue;
     const r = resolveStyle(styles, st.id);
     const sel = st.type === 'paragraph'
       ? `${scope} p[data-style="${cssEsc(st.id)}"]` + (st.id === defaultParagraph ? `,${scope} p:not([data-style])` : '')
       : `${scope} span[data-cstyle="${cssEsc(st.id)}"]`;
-    // Bold and italic are toggles in Word: a character style that sets one to off doesn't switch off what the text
-    // has from its paragraph's or its table's style (a "Table Header" character style with bold off, on the first row
-    // of a table whose style makes that row bold: bold in Word's print). Only a run's own setting turns it off.
-    const rp = st.type === 'character' && (r.rPr.bold === false || r.rPr.italic === false)
-      ? { ...r.rPr, bold: r.rPr.bold === false ? null : r.rPr.bold, italic: r.rPr.italic === false ? null : r.rPr.italic } : r.rPr;
-    const css = [st.type === 'paragraph' ? pPrToCss(r.pPr) : '', rPrToCss(rp, theme)].filter(Boolean).join(';');
+    // Bold and italic are toggles in Word: toggleCss.
+    const css = [st.type === 'paragraph' ? pPrToCss(r.pPr) : '', rPrToCss({ ...r.rPr, bold: null, italic: null }, theme), toggleCss(r.rPr, st.type)].filter(Boolean).join(';');
     if (css) rules.push(`${sel}{${css}}`);
     // A shadow on the style's text (w14:shadow): its lines that much taller, as in Word (texteffects.js shadowRoom); an
     // empty paragraph's line too, and one of nothing but spaces (its mark's line, pararules.js). (A run's own shadow:
@@ -487,13 +510,14 @@ export function tableStylesCss(scope, info, theme, { oldSizes = false } = {}) {
     const old = oldSizes && normalSize === 24 && t.formats && !st.isDefault && tSize !== 20;
     // (With no size in Normal the document defaults' is set here too: a table nested in another style's cell.)
     const size = normalSize == null ? t.rPr.size ?? dflt : old ? tSize : null;
-    const r = rPrToCss({ ...t.rPr, size }, theme);
+    const r = [rPrToCss({ ...t.rPr, size, bold: null, italic: null }, theme), toggleCss(t.rPr, 'table')].filter(Boolean).join(';');
     // (Nor the font, where the Normal style names one itself: its paragraphs keep it under a table style of another
     // font. Word's prints of 144 generated documents: defaults Calibri, a table style in Times New Roman, Normal in
     // Arial or with no font of its own: Arial in the cells, Times New Roman only where Normal names none; with the
     // compatibility setting for table styles' sizes on and off.)
     const normalRun = def ? resolveStyle(info.styles, def).rPr : {};
-    const rNormal = normalRun.font != null || normalRun.themeFont != null ? rPrToCss({ ...t.rPr, size, font: null, themeFont: null }, theme) : r;
+    // (Its bold and italic only on the cell, which its paragraphs take or toggle: toggleCss.)
+    const rNormal = rPrToCss({ ...t.rPr, size, bold: null, italic: null, ...(normalRun.font != null || normalRun.themeFont != null ? { font: null, themeFont: null } : {}) }, theme);
     if (r) rules.push(`${sel('td')}{${r}}`);
     if (rNormal) rules.push(`${sel('td > p:not([data-style])')},${sel(`td > p[data-style="${cssEsc(def)}"]`)}{${rNormal}}`);
     if (old) {
@@ -1032,8 +1056,10 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
     tops.push({ slot: slot(c), top: pad('top') + cssTop, css: cssTop, own: (cellPad.top ?? 0) + ownRoom + cssTop, bob: more.ownBottom && drawn(edge.bottom) ? linePx(edge.bottom) : 0, at: out.length, first: c.row });
     css.push(TOP); // (the row's text band: below)
     css.push(`--odx-pb:${step(pad('bottom'))}px;padding-bottom:${step(pad('bottom'))}px`);
-    const r = rPrToCss(rPr, theme);
+    const r = rPrToCss({ ...rPr, bold: null, italic: null }, theme);
     if (r) css.push(r);
+    const tg = toggleCss(rPr, 'table');
+    if (tg) css.push(tg);
     out.push(css.join(';'));
   }
   // The row's band: the most any of its cells takes for its top line and margin. (And the widest line over the row, the

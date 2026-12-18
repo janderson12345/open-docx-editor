@@ -144,6 +144,18 @@ comments say *why* a rule exists; this file says what the rules are and how to c
   results until F9. A STYLEREF naming a character style finds text in that style (sample S106's footer). (Sample
   S106's stored Word PDF is older and shows a body STYLEREF's saved text; Word's export today updates it.)
 
+**Bold and italic toggle** (Word's PDFs of `test/fixtures/toggle-bold.docx`, `mktoggle.mjs`, and of 18 run setups
+under four more table styles)
+- A run's own w:b or w:i is what it says. Without one, the table style (its whole table's and its regions' settings
+  merged, a first row's off over a whole table's on), the paragraph style and the character style each give their
+  value, each the nearest in its own chain of based-on styles, and two that are on cancel: a bold paragraph style in a
+  table style's bold first row is regular, with a bold character style too it is bold again, and a bold character
+  style in a bold paragraph style is regular outside a table as well. A style set to off adds nothing (a paragraph
+  style with bold off in a bold first row: bold). In CSS (`ooxml/styles.js`, `toggleCss`) each level hands the one
+  below it, in custom properties, what a toggling style there draws. Customer samples: a "TableHeading" paragraph
+  style (bold) in a bold header row drawn bold, wrapping where Word's regular text doesn't; 10 of 111 samples with
+  such runs moved, 1,017 more lines within 1px.
+
 **Lists, fit text and defaults** (Word's PDFs of `test/fixtures/lists-more.docx`, `fittext.docx`, and a file with no
 styles part)
 - A list number takes the bold, italic, colour and underline of its level's w:rPr, else of the paragraph mark.
