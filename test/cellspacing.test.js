@@ -6,6 +6,8 @@ import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { DocxSession } from '../src/ooxml/docx.js';
 import { blankDocxBytes } from '../src/index.js';
 import { readStyles, tableCellCss, cellSpacingTw, tableSpacing, spacedBoxes } from '../src/ooxml/styles.js';
+import { EditorState } from 'prosemirror-state';
+import { joinsPlugin } from '../src/editor/joins.js';
 
 // Cells set apart (w:tblCellSpacing): Word leaves twice the spacing between the cells, between the rows and inside the
 // table's outer lines, each cell drawing a box of its own (Word's prints of generated tables at 10, 20 and 40 twips).
@@ -75,4 +77,16 @@ test('a spaced table keeps its grid\'s width, its cells\' narrower widths given 
   const xml = strFromU8(unzipSync(s.save())['word/document.xml']);
   assert.match(xml, /<w:tblPr>[\s\S]*?<w:tblCellSpacing w:w="15" w:type="dxa"\/>[\s\S]*?<\/w:tblPr>/);
   assert.match(xml, /<w:trPr>[\s\S]*?<w:tblCellSpacing w:w="15" w:type="dxa"\/>[\s\S]*?<\/w:trPr>/);
+});
+
+test('an empty paragraph with its mark hidden between two tables takes no room, as Word joins the tables', () => {
+  const tbl = (t) => `<w:tbl><w:tblPr><w:tblCellSpacing w:w="15" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>${t}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
+  const hidden = '<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr></w:p>';
+  const shown = '<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:t>Kept</w:t></w:r></w:p>';
+  const s = new DocxSession(docWith(tbl('One') + hidden + tbl('Two') + shown + tbl('Three') + '<w:p/>'));
+  const state = EditorState.create({ doc: s.doc, plugins: [joinsPlugin] });
+  const set = joinsPlugin.getState(state);
+  const away = (set.set || set).find().filter((d) => d.type.attrs?.class === 'odx-hjoined-away').map((d) => state.doc.nodeAt(d.from));
+  assert.equal(away.length, 1); // the empty one only: a paragraph with text before a table stays
+  assert.equal(away[0].content.size, 0);
 });

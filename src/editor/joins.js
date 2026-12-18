@@ -38,9 +38,18 @@ function compute(doc, session) {
   const visit = (parent, offset) => {
     let pending = []; // paragraphs (with text) whose marks are deleted, waiting for the paragraph they run into
     let added = []; // paragraphs whose marks were inserted (the Original view joins them to the next: odx-ojoined)
+    let prev = null; // the block before, { node, pos }
     parent.forEach((node, rel) => {
       const pos = offset + rel;
+      const before = prev;
+      prev = { node, pos };
       if (node.type !== schema.nodes.paragraph) {
+        // An empty paragraph with its mark hidden, before a table, isn't there on paper: Word joins the tables either
+        // side of it (Word's print of a sample: a cell's two nested tables with one between them, the next row's text
+        // straight under the first table's, as with nothing between).
+        if (node.type.name === 'table' && before?.node.type === schema.nodes.paragraph && !before.node.content.size && hiddenMark(before.node) && !specMark(before.node)) {
+          decos.push(Decoration.node(before.pos, before.pos + before.node.nodeSize, { class: 'odx-hjoined-away' }));
+        }
         pending = [];
         added = [];
         if (!node.isLeaf) visit(node, pos + 1);
