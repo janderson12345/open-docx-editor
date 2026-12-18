@@ -430,6 +430,25 @@ export function styleHeaderRows(info, tblPrXml) {
 }
 
 /**
+ * How many rows at a table's top its style's header-row formatting (firstRow) covers, from the table's w:tblPr XML and
+ * its rows' w:trPr XML: the first row, and each row after it while they are header rows (w:tblHeader, or the style's).
+ * Word's prints of generated documents (hdrrows-word: Grid Table 1 Light and Grid Table 4, header rows 1, 1-2, 1-5,
+ * 1-2 and 4, 2-3, 2, 3-4, with and without w:cnfStyle): rows 1, 1-2, 1-5, 1-2, 1-3, 1-2 and 1 bold under the style's
+ * header shading, the row bands starting after them; the first row's own setting doesn't matter, w:cnfStyle neither.
+ * They are formatted as one part of the table (`joined` rows: its lines over the first and under the last only) when
+ * the first row is a header row too and some row isn't; otherwise each on its own (Grid Table 1 Light's 1.5pt header
+ * line under each of rows 1-3 and Grid Table 4's black line between them, header rows 2-3; under each of 8 header rows
+ * of 8; under row 5 only, and none between, 1-5; under row 7 only, 1-7 of 8).
+ */
+export function firstRowSpan(info, tblPrXml, trPrs) {
+  const byStyle = styleHeaderRows(info, tblPrXml);
+  const isHeader = (trPr) => (/<w:tblHeader\b/.test(trPr || '') ? /<w:tblHeader(?![^>]*w:val="(?:0|false|off)")/.test(trPr) : byStyle);
+  let rows = 1;
+  while (rows < trPrs.length && isHeader(trPrs[rows])) rows++;
+  return { rows, joined: isHeader(trPrs[0]) && rows < trPrs.length ? rows : 1 };
+}
+
+/**
  * CSS rules for table styles' whole-table text and paragraph formatting.
  * Like Word, a table style's paragraph settings beat the Normal style but not other paragraph styles.
  * (oldSizes: the document is laid out as Word 2010 or older did, compatibility mode under 15, and doesn't set
@@ -708,7 +727,7 @@ const LOOK_BITS = { firstRow: 0x20, lastRow: 0x40, firstColumn: 0x80, lastColumn
  */
 export const DEFAULT_TBLPR = '<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders><w:tblLook w:val="04A0"/></w:tblPr>';
 
-export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, theme, compatMode = 15) {
+export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, theme, compatMode = 15, { rows: firstRows, joined } = { rows: 1, joined: 1 }) {
   tblPrXml ||= DEFAULT_TBLPR; // (as it is saved)
   let styleId = null;
   let direct = {};
@@ -749,14 +768,15 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
     let rPr = {};
     const cellPad = { ...mar };
     // Conditional regions, lowest priority first.
-    const hBand = look.firstRow ? c.row - 1 : c.row;
+    // (The header-row formatting covers `firstRows` rows, firstRowSpan: the row bands start after them.)
+    const hBand = look.firstRow ? c.row - firstRows : c.row;
     const vBand = look.firstColumn ? c.col - 1 : c.col;
     const regions = [];
     if (!look.noVBand && vBand >= 0) regions.push([vBand % 2 ? 'band2Vert' : 'band1Vert', 'col']);
     if (!look.noHBand && hBand >= 0 && !(look.lastRow && lastRow)) regions.push([hBand % 2 ? 'band2Horz' : 'band1Horz', 'row']);
     if (look.firstColumn && c.col === 0) regions.push(['firstCol', 'col']);
     if (look.lastColumn && lastCol) regions.push(['lastCol', 'col']);
-    if (look.firstRow && c.row === 0) regions.push(['firstRow', 'row']);
+    if (look.firstRow && c.row < firstRows) regions.push(['firstRow', 'row']);
     if (look.lastRow && lastRow) regions.push(['lastRow', 'row']);
     // The corner cells, over both their row's and their column's formatting (Word's order: ne, nw, se, sw).
     const top = c.row === 0, left = c.col === 0;
@@ -771,8 +791,14 @@ export function tableCellCss(info, tblPrXml, nRows, nCols, cells, parseXml, them
       if (kind === 'cell') {
         for (const side of ['top', 'bottom', 'left', 'right']) if (b[side]) edge[side] = b[side];
       } else if (kind === 'row') {
-        if (b.top) edge.top = b.top;
-        if (b.bottom) edge.bottom = b.bottom;
+        // (Header rows formatted as one (firstRowSpan): its top line over the first, its bottom line under the last,
+        // its inside line, or the table's, between them. Word's prints: Grid Table 1 Light's 1.5pt header line under
+        // the fifth of five header rows only, rows 20px apart above it and 22px across it; Grid Table 4's none between.)
+        const one = name === 'firstRow' && c.row < joined;
+        const from = one ? 0 : c.row, to = one ? joined : c.row + c.rowspan;
+        const t = c.row <= from ? b.top : b.insideH, bt = c.row + c.rowspan >= to ? b.bottom : b.insideH;
+        if (t) edge.top = t;
+        if (bt) edge.bottom = bt;
         if (c.col === 0 ? b.left : b.insideV) edge.left = c.col === 0 ? b.left : b.insideV;
         if (lastCol ? b.right : b.insideV) edge.right = lastCol ? b.right : b.insideV;
       } else {

@@ -3,7 +3,7 @@
 import { DOMSerializer } from 'prosemirror-model';
 import { TableMap } from 'prosemirror-tables';
 import { schema } from './schema.js';
-import { tableCellCss, tablePlacementCss, firstCellBorders } from '../ooxml/styles.js';
+import { tableCellCss, firstRowSpan, tablePlacementCss, firstCellBorders } from '../ooxml/styles.js';
 import { parseXml } from '../ooxml/xml.js';
 import { twipsToPx } from '../ooxml/units.js';
 import { fontStack, lineFactor, borderCss, themeFace } from '../ooxml/props.js';
@@ -48,7 +48,9 @@ export function styleStoryTables(session, doc, el, { note = false } = {}) {
       const r = map.findCell(rel);
       cells.push({ node, row: r.top, col: r.left, rowspan: r.bottom - r.top, colspan: r.right - r.left, tcPr: node.attrs.tcPr });
     }
-    const res = tableCellCss(session.styles, t.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode);
+    const trPrs = [];
+    t.forEach((row) => trPrs.push(row.attrs.trPr));
+    const res = tableCellCss(session.styles, t.attrs.tblPr, map.height, map.width, cells, parseXml, session.theme, session.compatMode, firstRowSpan(session.styles, t.attrs.tblPr, trPrs));
     const firstRow = dom.rows[0];
     const ws = firstRow ? [...firstRow.cells].map((td) => (td.getAttribute('data-colwidth') || '').split(',').map(Number)).flat() : [];
     if (ws.length && ws.every((w) => w > 0)) {
