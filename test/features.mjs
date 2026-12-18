@@ -1804,6 +1804,33 @@ await open('semibold-bold.docx');
   }
 }
 
+// Bold and italic as toggles (mktoggle.mjs): which of each group's 18 run setups are bold (italic) in Word's PDF of
+// it, outside a table, in a table style's bold first row and the body row under it, and under a style whose whole
+// table is bold with its first row set to off. (Under the table's bold, the other way round.)
+const TOGGLE_OFF = '011011001100011100', TOGGLE_ON = '100111010011110000';
+const TOGGLE_WORD = { o: TOGGLE_OFF, Fh: TOGGLE_ON, Fb: TOGGLE_OFF, Woh: TOGGLE_OFF, Wob: TOGGLE_ON };
+await open('toggle-bold.docx');
+{
+  const got = await page.evaluate(() => {
+    const out = {};
+    for (const root of document.querySelectorAll('.odx-content')) {
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        const m = /^([bi])(o|Fh|Fb|Woh|Wob)\d\d /.exec(t.data);
+        if (!m) continue;
+        const cs = getComputedStyle(t.parentElement);
+        const on = m[1] === 'b' ? Number(cs.fontWeight) >= 600 : cs.fontStyle === 'italic';
+        out[m[1] + m[2]] = (out[m[1] + m[2]] || '') + (on ? '1' : '0');
+      }
+    }
+    return out;
+  });
+  for (const x of ['b', 'i']) {
+    const bad = Object.entries(TOGGLE_WORD).filter(([k, v]) => got[x + k] !== v).map(([k]) => `${x + k} ${got[x + k]}`);
+    check(!bad.length, `${x === 'b' ? 'bold' : 'italic'} toggles across table, paragraph and character styles as in Word's PDF${bad.length ? ` (${bad.join(', ')})` : ''}`);
+  }
+}
+
 // Text spaced under a single line (mksubsingle.mjs): each paragraph that multiple of the font's single line, however tall
 // its text. Word's PDF: "Single A" to "Single C" 276.8px; the 16pt headings at 0.5 lines under 12pt before, 29.0px apart.
 // (At the 1.15em floor of a paragraph, 353.6px and 40.5px.)
